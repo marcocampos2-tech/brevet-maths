@@ -743,3 +743,62 @@ with check (
   and cours_particuliers_actif = false
   and acces_offert_jusqu is null
 );
+
+-- ---------------------------------------------------------------------------
+-- Lot 4 (29/11/2026) — « Insertion profils » : réservée aux comptes d'enfants
+-- ---------------------------------------------------------------------------
+-- Exécuté en production le 29/11/2026 par Claude (migration
+-- « profils_insert_compte_enfant_uniquement »), versionné ici après coup.
+-- Raison : la policy ne contrôlait pas user_id. Un compte confirmé pouvait
+-- créer un profil pour tout compte Auth sans profil (comptes de parents,
+-- ancien compte du prof), avec son propre email comme « parent », puis lire
+-- les resultats de ce compte via est_parent_de(). UNIQUE(user_id) protégeait
+-- déjà les comptes qui ont un profil. Risque jugé faible (UUID à connaître,
+-- 4 comptes concernés, aucun nom ni email exposé) mais réel.
+-- Règle : le compte visé doit être un compte d'enfant, c'est-à-dire un faux
+-- email en @academika.app (les 10 profils existants respectent ce format, le
+-- parcours « Ajouter un enfant » de suivi-parent.html le génère). Un compte à
+-- vrai email (parent, prof) n'est plus ciblable. Reste théorique : un compte
+-- enfant sans profil, entre sa création et l'insertion de son profil.
+-- Si un jour un compte enfant est créé avec un autre domaine, l'insertion de
+-- son profil sera REFUSÉE : adapter alors compte_enfant_valide().
+-- compte_enfant_valide : SECURITY DEFINER (auth.users n'est pas lisible par
+-- authenticated), search_path vide, EXECUTE retiré à public et anon, accordé
+-- à authenticated (la policy est évaluée avec les droits de l'appelant).
+-- À exécuter AVANT la policy. Les autres conditions sont conservées à
+-- l'identique, rôle {public} compris (section Lot gating 1 ci-dessus).
+-- Tests du 29/11/2026 (parent démo simulé, tout annulé) : profil pour un compte
+-- enfant sans profil ACCEPTÉ ; pour un compte à vrai email REFUSÉ (RLS) ; pour
+-- un enfant déjà profilé REFUSÉ (profils_user_id_unique). Puis inscription
+-- réelle depuis le compte parent : « test campos » créé, profil conforme,
+-- supprimé ensuite. Ancienne règle, pour retour arrière : celle de la
+-- section Lot gating 1 ci-dessus.
+create or replace function public.compte_enfant_valide(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from auth.users u
+    where u.id = p_user_id
+      and lower(u.email) like '%@academika.app'
+  );
+$$;
+
+revoke all on function public.compte_enfant_valide(uuid) from public, anon;
+grant execute on function public.compte_enfant_valide(uuid) to authenticated;
+
+drop policy if exists "Insertion profils" on profils;
+create policy "Insertion profils"
+on profils
+for insert
+to public
+with check (
+  email_parent_valide(email_parent)
+  and compte_enfant_valide(user_id)
+  and coalesce(plan_actif, false) = false
+  and cours_particuliers_actif = false
+  and acces_offert_jusqu is null
+);
