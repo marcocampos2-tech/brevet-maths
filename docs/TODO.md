@@ -307,6 +307,15 @@ Offre Libre gratuite à vie ; seul Suivi (7,90€/mois) devient payant à l'éch
 
 97. **Examen blanc en ligne : suites de la mesure du temps (21/11/2026)** — reste à faire : (a) tester sur téléphone, sur un déploiement Preview : écran verrouillé puis retour avant et après `heure_fin` + 60 s, appareil dont l'horloge est volontairement fausse de ±5 min, réponse tardive refusée ; (b) la durée « 40 minutes » reste écrite à la main dans `examen.html` (texte d'intro, ~l.1118 et 1120) et `quiz.html` (~l.277), faute de durée connue avant `demarrer` — à garder alignées sur `DUREE_EXAMEN_S` ; (c) le DDL de `examens_progression` (dont `updated_at`, dont le type, avec ou sans fuseau, n'est pas vérifié) n'est pas versionné dans `db/` — le relever à la prochaine occasion ; (d) la limite d'une soumission qui ne reçoit jamais de `reprise` reste inchangée : une tentative abandonnée sans retour n'est jamais soumise.
 
+98. **PR #198 ouverte, non mergée (ouverte le 23/11/2026) — renommage « Examen blanc type Brevet » (en ligne) / « Brevet blanc » (présentiel)** — texte visible seulement, 14 fichiers (`quiz`, `examen`, `prof`, `suivi-parent`, `tarifs`, `index`, `brevet-blanc`, `desabonner`, `abonnement-confirme`, `api/examen.js`, `api/email.js`, `api/inscription-brevet.js`, `CLAUDE.md`, `docs/TODO.md`), sans conflit avec `main` au 29/11/2026. Elle change 7 objets d'emails (les parents ne retrouveront plus les anciens par recherche). À relire (objets d'emails, `tarifs.html`) puis merger par CM. Si `main` a bougé entre-temps, vérifier que les points TODO qu'elle réécrit n'ont pas été modifiés par un autre merge.
+
+99. **Audit Supabase du 29/11/2026 : reste à faire** (rien d'exécuté sans validation de CM ; analyse d'abord) :
+    - Performance : 4 policies RLS à réécrire avec `(select auth.uid())` (initplan) ; index sur les clés étrangères non indexées de `resultats`, `inscriptions` et `rappels` (complète le n°87).
+    - Droits excessifs de `anon` et `authenticated` sur certaines tables : à resserrer table par table (convention « nouvelles tables » de `CLAUDE.md`).
+    - Fonctions d'énumération `verifier_disponibilite` et `a_un_profil` : à examiner (appelables sans compte ?).
+    - 10 tables de sauvegarde restantes à supprimer vers la mi-décembre (en plus des 23 supprimées le 29/11/2026 ; cf. aussi la section « Banque de questions »).
+    - Protection contre les mots de passe compromis : voir le n°62.
+
 - [ ] **Vue « Banque » de `prof.html` sur mobile : colonne d'énoncé écrasée** — constaté le 16/11/2026 en testant Algorithmique sur iPhone : l'énoncé tient dans une colonne d'environ 190 px à côté des badges et des boutons (Modifier, Image, Figure), et le bouton « Figure » touche le bord de la carte. Les figures (scripts compris) s'affichent correctement, seule la mise en page de la carte est en cause. À corriger : empiler badges, boutons et énoncé en colonne sous une largeur donnée.
 
 ---
