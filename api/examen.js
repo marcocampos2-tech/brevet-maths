@@ -51,7 +51,7 @@ export default async function handler(req, res) {
   // DEMARRER — sélectionne 20 questions, SANS answer ni explication
   // ═══════════════════════════════════════════
   if (action === 'demarrer') {
-    // Verrou Accompagné (lot 2, STRICT) : après la bascule du 01/12/2026, seul
+    // Verrou Accompagné (lot 2, STRICT) : après la bascule du 01/01/2027, seul
     // un élève Accompagné démarre un examen blanc. Une tentative déjà en cours
     // se reprend et se termine (reprise/progression/enregistrer non verrouillés).
     if (await examenVerrouille(userId, req.body.access_token, req.body.simuler_bascule === true, SUPA_URL, SUPA_KEY, headers)) {

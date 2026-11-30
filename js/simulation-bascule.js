@@ -1,4 +1,4 @@
-// js/simulation-bascule.js — simulation de l'« après bascule » du 01/12/2026,
+// js/simulation-bascule.js — simulation de l'« après bascule » du 01/01/2027,
 // pour tester les verrous Accompagné AVANT cette date. Script classique, un
 // seul global : window.SimulationBascule. Chargé par suivi-parent.html et
 // examen.html. Chargement : <script src="/js/simulation-bascule.js?v=1"></script>

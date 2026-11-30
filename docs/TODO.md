@@ -49,13 +49,13 @@ Maquette validée, non implémentée : icônes 3 étapes "Comment ça marche", i
 
 ---
 
-## ⚠️ Échéance critique — Bascule décembre 2026
+## ⚠️ Échéance critique — Bascule du 01/01/2027 (repoussée du 01/01/2027)
 
-Offre Libre gratuite à vie ; seul Suivi (7,90€/mois) devient payant à l'échéance. Code fait et déployé (16/08) : encart d'abonnement, sélecteur d'offre, détail récap masqués via `enPeriodeGratuite()`. **Point ouvert** : vérifier au 01/12/2026 que Stripe est opérationnel (SIRET, mode live) avant réactivation automatique. Rappel agenda mi-novembre déjà posé. Vérifier la formulation marketing validée le 13/08 reprise partout (pas que sur le flyer).
+Offre Libre gratuite à vie ; seul Suivi (7,90€/mois) devient payant à l'échéance. Code fait et déployé (16/08) : encart d'abonnement, sélecteur d'offre, détail récap masqués via `enPeriodeGratuite()`. **Point ouvert** : vérifier au 01/01/2027 que Stripe est opérationnel (SIRET, mode live) avant réactivation automatique. Rappel agenda mi-novembre déjà posé. Vérifier la formulation marketing validée le 13/08 reprise partout (pas que sur le flyer).
 
-**Point de décision le 20/11/2026** : décider si la bascule du 01/12 est maintenue, d'après l'état de : Stripe live (non confirmé) et test de bout en bout de la résiliation (technique n°36) ; cases CGV A1 et B4, contenu des CGV à corriger, relecture juridique pas lancée ; Stripe C1, C2 (idempotency) et C3 (`invoice.payment_failed` non écouté) ; `shouldCreateUser: true` (technique n°1) ; échappement HTML de `suivi-parent.html` et des pages publiques (lot 5, technique n°41).
+**Décision du 30/11/2026 : bascule repoussée du 01/01/2027 au 01/01/2027** (CM), pour lever d'ici là les prérequis suivants, à l'état de : Stripe live (non confirmé) et test de bout en bout de la résiliation (technique n°36) ; cases CGV A1 et B4, contenu des CGV à corriger, relecture juridique pas lancée ; Stripe C1, C2 (idempotency) et C3 (`invoice.payment_failed` non écouté) ; `shouldCreateUser: true` (technique n°1) ; échappement HTML de `suivi-parent.html` et des pages publiques (lot 5, technique n°41).
 
-**Distinction gratuit/abonnement — à appliquer avant le 01/12/2026** (gating email, verrous du lot 2 et bilan 21 jours du lot 3 faits) :
+**Distinction gratuit/abonnement — à appliquer avant le 01/01/2027** (gating email, verrous du lot 2 et bilan 21 jours du lot 3 faits) :
 - vérifier en conditions réelles les verrous du lot 2 (page parent, examen blanc type Brevet) en aperçu avec `?simuler=apres-bascule`, puis après la bascule ;
 - vérifier en aperçu le bilan tronqué du lot 3 (cron de test avec `test_user_id` et `simuler_bascule=1`, cf. `CLAUDE.md` § Bilan parent), puis le premier bilan réel après la bascule.
 
@@ -96,7 +96,7 @@ Offre Libre gratuite à vie ; seul Suivi (7,90€/mois) devient payant à l'éch
 ## 🔒 Chantier sécurité — lots (octobre 2026)
 
 - [ ] Lot 4 — validation des API d'entrée (cf. technique n°40)
-- [ ] Lot 5 — échappement des pages parent et publiques, avant le 01/12/2026 (cf. technique n°41)
+- [ ] Lot 5 — échappement des pages parent et publiques, avant le 01/01/2027 (cf. technique n°41)
 
 ---
 
@@ -180,7 +180,7 @@ Offre Libre gratuite à vie ; seul Suivi (7,90€/mois) devient payant à l'éch
 40. **Lot 4 — validation des API d'entrée** — non traité, constaté le 04/10/2026 : `api/inscription-stage.js`, `api/inscription-brevet.js` et `api/quiz-resultat.js` n'ont pas de validation systématique de leurs entrées (types, longueurs, formats). À noter en particulier : `api/inscription-brevet.js` n'échappe aucune des valeurs insérées dans ses emails (`prenom`, `nom`, `email_parent`, `telephone`), contrairement à `api/inscription-stage.js` (`esc()`).
     - `api/quiz-resultat.js` renvoie au client le texte brut de l'erreur Supabase en cas d'échec d'insertion (`errText`, l. 162-163, repris dans le 500 des l. 54 et 90) : un corps d'erreur PostgREST peut révéler des noms de contraintes, de colonnes ou de policies. Constaté le 15/10/2026, antérieur à la PR « fin de quiz », non corrigé. Cible : message générique au client, détail dans le log Vercel seulement (même principe que le préfixe `[questions_vues]`). Vérifier si d'autres endpoints font de même.
 
-41. **Lot 5 — échappement HTML des pages parent et publiques, avant le 01/12/2026** — non traité : `suivi-parent.html` et les pages publiques `stages-vacances.html` / `brevet-blanc.html` (`resultats.html` traité : `esc()` appliqué au tableau des niveaux et à l'onglet Historique). Même motif que le lot 1 (PR #93, qui n'a traité que `prof.html`) : valeurs issues de la base insérées dans `innerHTML` sans échappement.
+41. **Lot 5 — échappement HTML des pages parent et publiques, avant le 01/01/2027** — non traité : `suivi-parent.html` et les pages publiques `stages-vacances.html` / `brevet-blanc.html` (`resultats.html` traité : `esc()` appliqué au tableau des niveaux et à l'onglet Historique). Même motif que le lot 1 (PR #93, qui n'a traité que `prof.html`) : valeurs issues de la base insérées dans `innerHTML` sans échappement.
 
 42. **Contenu de la banque de questions non échappé dans `prof.html`** (énoncés, options, tableaux, figures SVG) — hors périmètre du lot 1 (PR #93). Une sonde SQL est à lancer avant toute décision, pour mesurer ce que la base contient réellement (balises, guillemets, SVG légitimes) : échapper un contenu volontairement riche (tableaux, SVG) casserait l'affichage.
 
@@ -217,7 +217,7 @@ Offre Libre gratuite à vie ; seul Suivi (7,90€/mois) devient payant à l'éch
 
 62. **Réglage Supabase « leaked passwords » (mots de passe compromis)** — disponible avec l'offre Pro ; à étudier.
 
-63. **Formulaire d'ajout d'un enfant : le message d'erreur de paiement (offre Suivi, ~l.1315) sera suivi d'un rechargement de la page 2,5 s plus tard** ; à revérifier avant le 01/12/2026, quand l'offre Suivi redeviendra payante.
+63. **Formulaire d'ajout d'un enfant : le message d'erreur de paiement (offre Suivi, ~l.1315) sera suivi d'un rechargement de la page 2,5 s plus tard** ; à revérifier avant le 01/01/2027, quand l'offre Suivi redeviendra payante.
 
 64. **Délivrabilité des emails d'Academika (constaté le 05/10/2026)** : un email du formulaire de contact (noreply@academika.fr, envoyé par Resend vers contact@academika.fr) est tombé en spam. contact@academika.fr est hébergé chez Hostinger et redirigé vers un Gmail lu uniquement sur mobile. À faire : (1) côté CM, depuis le mobile : ajouter noreply@academika.fr aux contacts du compte Google et marquer l'email en « non-spam » ; filtre Gmail « ne jamais envoyer dans le spam » possible via le navigateur en mode ordinateur ; (2) vérifier dans Resend (Domains, academika.fr) que le domaine est « Verified » avec SPF et DKIM ; (3) vérifier DMARC et la cohabitation des SPF de Hostinger et de Resend (un seul enregistrement SPF par domaine) ; (4) à l'occasion, lire SPF/DKIM/DMARC dans « Afficher l'original » d'un email reçu. Les emails envoyés aux parents arrivent directement de Resend : seule l'authentification du domaine les protège.
 
