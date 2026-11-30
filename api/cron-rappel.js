@@ -127,7 +127,7 @@ async function pingHealthcheck(suffixe, corps) {
 // Un élève (?test_user_id=<UUID>), un destinataire (EMAIL_TEST_DESTINATAIRE),
 // aucune boucle sur les profils, aucune écriture (historique_bilans,
 // alerte_envoyee), pas de ping Healthchecks, cadence et pause ignorées.
-// ?simuler_bascule=1 : bilan « après le 01/12 » (honoré par apresBascule()
+// ?simuler_bascule=1 : bilan « après le 01/01 » (honoré par apresBascule()
 // seulement si VERCEL_ENV === 'preview'). La réponse ne contient aucune adresse.
 async function bilanDeTest(req, res, supaUrl, supaKey) {
   const q = req.query || {}

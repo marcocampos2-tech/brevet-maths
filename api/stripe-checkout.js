@@ -32,7 +32,7 @@
 //     déjà pour cet email_parent. Si oui, pas de nouvel essai gratuit
 //     (le foyer en a probablement déjà bénéficié sur un autre compte
 //     élève) — abonnement facturé dès la création.
-//   - Sauf pendant l'offre de lancement (jusqu'au 01/12/2026) : voir le
+//   - Sauf pendant l'offre de lancement (jusqu'au 01/01/2027) : voir le
 //     bloc FIN_OFFRE_LANCEMENT dans gererCheckout(), qui prévaut sur
 //     cette dédup tant que la bascule payante n'a pas eu lieu.
 //
@@ -220,7 +220,7 @@ async function gererCheckout(req, res, { emailParent, customerId, premierEssai }
       sessionParams.customer_email = emailParent
     }
 
-    // ── Offre de lancement : Accompagné offert jusqu'au 01/12/2026 ──
+    // ── Offre de lancement : Accompagné offert jusqu'au 01/01/2027 ──
     // Le prix réel (7,90€/mois) reste affiché partout côté client, mais
     // personne ne doit être prélevé avant la bascule payante (après le
     // stage de Toussaint, avant le stage de Noël — cf. CLAUDE.md). On

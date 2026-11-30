@@ -1060,7 +1060,7 @@ export default async function handler(req, res) {
       // Pendant l'offre de lancement, tout le monde reçoit l'email détaillé,
       // indépendamment de plan_actif — Stripe n'est pas encore en service
       // réel (SIRET en attente, cf. CLAUDE.md § Bascule décembre 2026).
-      // S'auto-désactive au 01/12/2026 (même FIN_OFFRE_LANCEMENT que
+      // S'auto-désactive au 01/01/2027 (même FIN_OFFRE_LANCEMENT que
       // api/stripe-checkout.js, source unique dans lib/gating.js).
       const detailComplet = peutRecevoirEmailDetaille({ plan_actif }) || enPeriodeGratuite()
 
