@@ -4,6 +4,7 @@ import { melanger } from '../lib/tirage-familles.js'
 import { verifierGateEleve } from '../lib/auth-eleve.js'
 import { verifierToken, verifierProf } from '../lib/auth-token.js'
 import { apresBascule, estVerrouille } from '../lib/gating.js'
+import { DUREE_P1_S, DUREE_P1_MS, tirerPartie1, corrigerPartie1, noteSur6, questionPourClient } from '../lib/examen-partie1.js'
 
 const ACTIONS_VALIDES = ['demarrer', 'progression', 'reprise', 'enregistrer']
 const DUREE_EXAMEN_MS = 40 * 60 * 1000
@@ -45,7 +46,13 @@ export default async function handler(req, res) {
   // soient distinguables dans les logs Vercel. Absent avant l'incident du
   // 22/09/2026 (F5, expiration) : impossible de savoir a posteriori laquelle
   // des deux requêtes loggées correspondait à quelle action.
-  console.log('[examen]', action, 'user=' + userId, 'tentative_id=' + (req.body.tentative_id || '-'), 'abandonne=' + (req.body.abandonne === undefined ? '-' : req.body.abandonne))
+  // Épreuve : 'partie1' (automatismes, 20 min, table examen_p1_questions) ou
+  // l'ancien examen complet (par défaut). Pour reprise, progression et
+  // enregistrer, l'épreuve fait foi telle qu'écrite par 'demarrer' dans
+  // examens_progression, jamais telle qu'envoyée par le client.
+  const epreuveDemandee = req.body.epreuve === 'partie1' ? 'partie1' : 'complet'
+
+  console.log('[examen]', action, 'epreuve=' + epreuveDemandee, 'user=' + userId, 'tentative_id=' + (req.body.tentative_id || '-'), 'abandonne=' + (req.body.abandonne === undefined ? '-' : req.body.abandonne))
 
   // ═══════════════════════════════════════════
   // DEMARRER — sélectionne 20 questions, SANS answer ni explication
@@ -57,6 +64,7 @@ export default async function handler(req, res) {
     if (await examenVerrouille(userId, req.body.access_token, req.body.simuler_bascule === true, SUPA_URL, SUPA_KEY, headers)) {
       return res.status(403).json({ success: false, code: 'offre_requise', error: "L'examen blanc type Brevet est disponible avec l'offre Accompagné." })
     }
+    if (epreuveDemandee === 'partie1') return demarrerPartie1(req, res, userId, SUPA_URL, SUPA_KEY, headers)
     try {
       const parties = [1, 2, 3, 4]
       const pools = {}
@@ -182,6 +190,9 @@ export default async function handler(req, res) {
           body: JSON.stringify({
             user_id: userId,
             tentative_id: tentativeId,
+            // Toujours écrit : l'upsert ne touche que les colonnes présentes, une
+            // ancienne ligne 'partie1' garderait sinon son épreuve.
+            epreuve: 'complet',
             question_ids: questionsFinales.map(q => q.id),
             reponses: [],
             heure_fin: heureFin,
@@ -251,6 +262,7 @@ export default async function handler(req, res) {
     try {
       const prog = await lireProgression(userId, SUPA_URL, headers)
       if (!prog) return res.status(200).json({ success: true, encours: false })
+      if (prog.epreuve === 'partie1') return reprisePartie1(req, res, userId, prog, SUPA_URL, headers)
 
       const finMs = new Date(prog.heure_fin).getTime()
       const reponsesStockees = Array.isArray(prog.reponses) ? prog.reponses : []
@@ -356,6 +368,9 @@ export default async function handler(req, res) {
       if (!tentative_id) return res.status(400).json({ error: 'Paramètres manquants' })
 
       const prog = await lireProgression(userId, SUPA_URL, headers, tentative_id)
+      // Épreuve : celle de la ligne de progression ; sans ligne (fail-open), celle
+      // du corps.
+      if ((prog ? prog.epreuve : epreuveDemandee) === 'partie1') return enregistrerPartie1(req, res, userId, prog, SUPA_URL, headers)
 
       // Le temps est calculé côté serveur à partir de heure_fin quand la
       // ligne de progression est disponible — jamais d'après le
@@ -540,11 +555,11 @@ function dateUTCms(valeur) {
 // (heure_fin − durée) à la dernière activité (examens_progression.updated_at,
 // écrit par 'demarrer' puis par chaque 'progression'), bornée à 0–40:00.
 // Date de dernière activité illisible ou absente : 40:00 comme avant.
-function dureeJusquaDerniereActivite(prog) {
+function dureeJusquaDerniereActivite(prog, dureeS = DUREE_EXAMEN_S) {
   const fin = dateUTCms(prog.heure_fin)
   const activite = dateUTCms(prog.updated_at)
-  if (!Number.isFinite(fin) || !Number.isFinite(activite)) return DUREE_EXAMEN_S
-  return Math.max(0, Math.min(DUREE_EXAMEN_S, Math.floor((activite - (fin - DUREE_EXAMEN_MS)) / 1000)))
+  if (!Number.isFinite(fin) || !Number.isFinite(activite)) return dureeS
+  return Math.max(0, Math.min(dureeS, Math.floor((activite - (fin - dureeS * 1000)) / 1000)))
 }
 
 function journaliserEchecProgression(operation, statut, corps) {
@@ -578,7 +593,7 @@ async function supprimerProgression(userId, tentativeId, SUPA_URL, headers) {
   }
 }
 
-async function enregistrerExamen({ user_id, email, prenom, score, total, scores_themes, questions_ratees, questions_posees, temps_secondes, client_key, tentative_id, abandonne }) {
+async function enregistrerExamen({ user_id, email, prenom, score, total, scores_themes, questions_ratees, questions_posees, temps_secondes, client_key, tentative_id, abandonne, epreuve }) {
   try {
     const SUPABASE_URL = 'https://vkkgadwqumqqwpaayjac.supabase.co'
     const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY
@@ -599,7 +614,8 @@ async function enregistrerExamen({ user_id, email, prenom, score, total, scores_
       scores_themes, questions_ratees, questions_posees,
       client_key: client_key || null,
       tentative_id: tentative_id || null,
-      abandonne: !!abandonne
+      abandonne: !!abandonne,
+      epreuve: epreuve === 'partie1' ? 'partie1' : 'complet'
     }
 
     if (abandonne) {
@@ -685,3 +701,252 @@ const SEUIL_REBOUCLE = 6
 
 // Source liée une seule fois pour tout le fichier — voir lib/questions-vues.js.
 const vues = memoireQuestionsVues('examen')
+
+// ═══════════════════════════════════════════════════════════════
+// EXAMEN BLANC TYPE BREVET — PARTIE 1 (automatismes, 20 minutes)
+// ═══════════════════════════════════════════════════════════════
+// Décisions de CM des 14 et 15/12/2026 : 9 questions tirées dans
+// examen_p1_questions (4 calcul, 2 géométrie, 3 autres, une par famille),
+// réponses saisies (jamais de QCM), correction en tout ou rien par le serveur,
+// note sur 6. Tirage, normalisation et correction : lib/examen-partie1.js.
+// Mêmes garanties que l'examen complet : échéance imposée par le serveur
+// (heure_fin, marge de grâce), reprise, transition abandon → terminé interdite.
+//
+// Statut des questions : un élève ne reçoit que les questions 'actif' ; le
+// compte prof reçoit aussi les 'brouillon', pour tester en préversion avant la
+// bascule sans rien montrer aux élèves.
+
+const vuesP1 = memoireQuestionsVues('examen_p1')
+
+// Colonnes envoyables au client : jamais reponse ni explication.
+const COLONNES_P1_CLIENT = 'id,famille,bloc,format,enonce,consigne,donnees,figure,figure_url,etapes'
+
+async function demarrerPartie1(req, res, userId, SUPA_URL, SUPA_KEY, headers) {
+  try {
+    const prof = (await verifierProf(req.body.access_token, SUPA_URL, SUPA_KEY)) === 'ok'
+    const filtreStatut = prof ? 'statut=in.(actif,brouillon)' : 'statut=eq.actif'
+    const r = await fetch(`${SUPA_URL}/rest/v1/examen_p1_questions?${filtreStatut}&select=${COLONNES_P1_CLIENT}`, { headers })
+    if (!r.ok) {
+      console.error('[demarrer][partie1] lecture examen_p1_questions refusée:', r.status, await r.text())
+      return res.status(500).json({ error: 'Lecture des questions échouée' })
+    }
+    const pool = await r.json()
+    if (!Array.isArray(pool)) return res.status(500).json({ error: 'Réponse inattendue' })
+
+    // Mémoire des questions vues (source 'examen_p1'), reboucle par famille.
+    // Fail-open : une panne donne un tirage non filtré, jamais un examen refusé.
+    const diag = { actif: false, raison: 'anonyme' }
+    const contexte = contexteEleve(req.body.access_token)
+    const ctx = contexte.ctx
+    let dejaVues = new Set()
+    if (!ctx) {
+      diag.raison = contexte.raison
+    } else {
+      try {
+        dejaVues = await vuesP1.lire(ctx, pool.map(q => q.id))
+        diag.actif = true
+        diag.raison = 'applique'
+      } catch (e) {
+        diag.raison = 'non_filtre'
+        noterEchec(diag, e)
+        journaliserEchec('[partie1] lecture impossible, tirage non filtré', e)
+      }
+    }
+
+    const { questions, idsAPurger, etatsFamilles } = tirerPartie1(pool, dejaVues)
+    if (questions.length < 9) {
+      console.error('[demarrer][partie1] banque insuffisante :', questions.length, 'questions tirées sur 9, pool =', pool.length)
+      return res.status(503).json({ success: false, code: 'banque_insuffisante', error: "L'examen blanc type Brevet n'est pas encore disponible. Réessaie plus tard." })
+    }
+    if (diag.actif) diag.familles = etatsFamilles
+
+    // Ordre imposé : purge → (tirage déjà fait) → marquage. Une purge ratée
+    // n'empêche pas l'examen ; on ne marque pas, pour ne rien créer qu'une
+    // purge future ne viendrait nettoyer.
+    if (ctx && diag.actif) {
+      try {
+        if (idsAPurger.length > 0) await vuesP1.purger(ctx, idsAPurger)
+        await vuesP1.marquer(ctx, questions.map(q => q.id))
+        diag.marquees = questions.length
+      } catch (e) {
+        noterEchec(diag, e)
+        journaliserEchec('[partie1] purge ou marquage impossible', e)
+      }
+    }
+
+    const tentativeId = crypto.randomUUID()
+    const heureFin = new Date(Date.now() + DUREE_P1_MS).toISOString()
+    try {
+      const rProg = await fetch(`${SUPA_URL}/rest/v1/examens_progression?on_conflict=user_id`, {
+        method: 'POST',
+        headers: { ...headers, 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({
+          user_id: userId,
+          tentative_id: tentativeId,
+          epreuve: 'partie1',
+          question_ids: questions.map(q => q.id),
+          reponses: [],
+          heure_fin: heureFin,
+          updated_at: new Date().toISOString()
+        })
+      })
+      if (!rProg.ok) console.error('[examens_progression][partie1] écriture demarrer refusée:', rProg.status, await rProg.text())
+    } catch (e) {
+      console.error('[examens_progression][partie1] écriture demarrer échouée:', e.message)
+    }
+
+    return res.status(200).json({
+      success: true, epreuve: 'partie1',
+      questions: questions.map(questionPourClient), total: questions.length,
+      vues: diag, tentative_id: tentativeId, heure_fin: heureFin,
+      duree_s: DUREE_P1_S, maintenant_serveur: Date.now()
+    })
+  } catch (e) {
+    console.error('[demarrer][partie1] échec inattendu:', e.message)
+    return res.status(500).json({ error: 'Démarrage impossible' })
+  }
+}
+
+// Lignes complètes (avec reponse et explication), pour la correction seulement.
+async function lireQuestionsP1Completes(ids, SUPA_URL, headers) {
+  if (!ids.length) return []
+  const r = await fetch(`${SUPA_URL}/rest/v1/examen_p1_questions?id=in.(${ids.join(',')})&select=*`, { headers })
+  if (!r.ok) {
+    console.error('[partie1] lecture des questions complètes refusée:', r.status, await r.text())
+    throw new Error('Lecture des questions échouée')
+  }
+  const data = await r.json()
+  if (!Array.isArray(data)) throw new Error('Réponse inattendue')
+  return data
+}
+
+// Correction de toutes les questions servies : une question sans réponse est
+// comptée fausse, et sa correction est renvoyée quand même (l'élève voit la
+// bonne réponse et l'explication).
+async function corrigerTentativeP1(reponsesValides, questionIds, SUPA_URL, headers) {
+  const ids = Array.isArray(questionIds) && questionIds.length ? questionIds : reponsesValides.map(r => r.id)
+  const parId = {}
+  reponsesValides.forEach(r => { parId[r.id] = r.reponse })
+  const toutes = ids.map(id => ({ id, reponse: parId[id] === undefined ? null : parId[id] }))
+  const questions = await lireQuestionsP1Completes(ids, SUPA_URL, headers)
+  return { ...corrigerPartie1(toutes, questions), total: ids.length }
+}
+
+async function reprisePartie1(req, res, userId, prog, SUPA_URL, headers) {
+  try {
+    const questionIds = Array.isArray(prog.question_ids) ? prog.question_ids : []
+    if (questionIds.length === 0) {
+      console.error('[reprise][partie1] question_ids vide pour la tentative', prog.tentative_id)
+      return res.status(200).json({ success: true, encours: false })
+    }
+    const rq = await fetch(`${SUPA_URL}/rest/v1/examen_p1_questions?id=in.(${questionIds.join(',')})&select=${COLONNES_P1_CLIENT}`, { headers })
+    if (!rq.ok) {
+      console.error('[reprise][partie1] lecture refusée:', rq.status, await rq.text())
+      return res.status(500).json({ error: 'Lecture des questions échouée' })
+    }
+    const data = await rq.json()
+    if (!Array.isArray(data)) return res.status(500).json({ error: 'Réponse inattendue' })
+    const qMap = {}
+    data.forEach(q => { qMap[q.id] = q })
+    // Ordre exact de question_ids : jamais re-mélangé à la reprise.
+    const questions = questionIds.map(id => qMap[id]).filter(Boolean).map(questionPourClient)
+    const reponsesStockees = Array.isArray(prog.reponses) ? prog.reponses : []
+
+    if (Date.now() >= dateUTCms(prog.heure_fin)) {
+      // Temps écoulé pendant l'absence : soumission automatique des réponses
+      // déjà enregistrées.
+      const reponsesValides = filtrerReponsesValides(reponsesStockees, questionIds)
+      const c = await corrigerTentativeP1(reponsesValides, questionIds, SUPA_URL, headers)
+      const tempsAuto = dureeJusquaDerniereActivite(prog, DUREE_P1_S)
+      const result = await enregistrerExamen({
+        user_id: userId, email: req.body.email || '', prenom: req.body.prenom || '',
+        score: c.nbOk, total: c.total, scores_themes: c.familles, questions_ratees: c.questionsRatees,
+        questions_posees: questionIds, temps_secondes: tempsAuto,
+        tentative_id: prog.tentative_id, abandonne: false, epreuve: 'partie1'
+      })
+      if (result.error) {
+        console.error('[reprise][partie1] soumission automatique échouée:', result.error)
+        return res.status(500).json({ error: 'Enregistrement échoué' })
+      }
+      await supprimerProgression(userId, prog.tentative_id, SUPA_URL, headers)
+      return res.status(200).json({
+        success: true, encours: true, soumisAuto: true, epreuve: 'partie1',
+        questions, reponses: reponsesStockees,
+        score: c.nbOk, total: c.total, note_sur_6: noteSur6(c.nbOk, c.total),
+        correction: c.correction, familles: c.familles, temps_secondes: tempsAuto,
+        duree_s: DUREE_P1_S, maintenant_serveur: Date.now()
+      })
+    }
+
+    return res.status(200).json({
+      success: true, encours: true, epreuve: 'partie1',
+      questions, reponses: reponsesStockees, total: questionIds.length,
+      heure_fin: prog.heure_fin, tentative_id: prog.tentative_id,
+      duree_s: DUREE_P1_S, maintenant_serveur: Date.now()
+    })
+  } catch (e) {
+    console.error('[reprise][partie1] échec inattendu:', e.message)
+    return res.status(500).json({ error: 'Reprise impossible' })
+  }
+}
+
+async function enregistrerPartie1(req, res, userId, prog, SUPA_URL, headers) {
+  try {
+    const { tentative_id, email, prenom, reponses, temps_secondes, abandonne, definitif, client_key } = req.body
+    const questionIds = prog && Array.isArray(prog.question_ids) ? prog.question_ids : null
+
+    // Temps calculé par le serveur depuis heure_fin, borné à 20:00 ; temps du
+    // client seulement sans ligne de progression (fail-open).
+    let tempsServeur = Number.isFinite(temps_secondes) ? Math.max(0, Math.min(DUREE_P1_S, Math.floor(temps_secondes))) : 0
+    if (prog && prog.heure_fin) {
+      const finMs = dateUTCms(prog.heure_fin)
+      tempsServeur = Math.max(0, Math.min(DUREE_P1_S, Math.floor((DUREE_P1_MS - Math.max(0, finMs - Date.now())) / 1000)))
+    }
+
+    if (abandonne) {
+      const total = questionIds ? questionIds.length : 9
+      const result = await enregistrerExamen({
+        user_id: userId, email: email || '', prenom: prenom || '',
+        score: 0, total, scores_themes: {}, questions_ratees: [],
+        questions_posees: questionIds || (Array.isArray(reponses) ? reponses.map(r => r.id) : []),
+        temps_secondes: tempsServeur, client_key, tentative_id, abandonne: true, epreuve: 'partie1'
+      })
+      if (result.error) {
+        console.error('[enregistrer][partie1] abandon échoué:', result.error)
+        return res.status(500).json({ error: 'Enregistrement échoué' })
+      }
+      if (definitif) await supprimerProgression(userId, tentative_id, SUPA_URL, headers)
+      return res.status(200).json({ success: true, score: 0, total })
+    }
+
+    if (!Array.isArray(reponses)) return res.status(400).json({ error: 'Réponses manquantes' })
+
+    // Après heure_fin + marge : seules les réponses déjà stockées comptent.
+    const apresLimite = !!(prog && prog.heure_fin && Date.now() > limiteReponsesMs(prog.heure_fin))
+    const soumises = apresLimite ? (Array.isArray(prog.reponses) ? prog.reponses : []) : reponses
+    const reponsesValides = questionIds ? filtrerReponsesValides(soumises, questionIds) : filtrerReponsesValides(soumises, soumises.map(r => r.id))
+
+    const c = await corrigerTentativeP1(reponsesValides, questionIds, SUPA_URL, headers)
+    const result = await enregistrerExamen({
+      user_id: userId, email: email || '', prenom: prenom || '',
+      score: c.nbOk, total: c.total, scores_themes: c.familles, questions_ratees: c.questionsRatees,
+      questions_posees: questionIds || reponsesValides.map(r => r.id),
+      temps_secondes: tempsServeur, client_key, tentative_id, abandonne: false, epreuve: 'partie1'
+    })
+    if (result.error) {
+      console.error('[enregistrer][partie1] soumission finale échouée:', result.error)
+      return res.status(500).json({ error: 'Enregistrement échoué' })
+    }
+    await supprimerProgression(userId, tentative_id, SUPA_URL, headers)
+
+    return res.status(200).json({
+      success: true, epreuve: 'partie1',
+      score: c.nbOk, total: c.total, note_sur_6: noteSur6(c.nbOk, c.total),
+      correction: c.correction, familles: c.familles, temps_secondes: tempsServeur,
+      ...(apresLimite ? { hors_delai: true } : {})
+    })
+  } catch (e) {
+    console.error('[enregistrer][partie1] échec inattendu:', e.message)
+    return res.status(500).json({ error: 'Enregistrement échoué' })
+  }
+}

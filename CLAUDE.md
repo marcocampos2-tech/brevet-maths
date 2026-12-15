@@ -291,6 +291,20 @@ Colonne `jsonb` **nullable**, ajoutée en production le 18/10/2026 (`db/resultat
 * **Soumission automatique par `reprise`** (échéance dépassée pendant l'absence) : durée enregistrée = **de `heure_fin − 40 min` à la dernière activité** (`examens_progression.updated_at`, écrit par `demarrer` puis par chaque `progression`), bornée à 0–40:00 ; `updated_at` absent ou illisible : 40:00 comme avant. Un élève qui n'a jamais répondu a donc une durée de 0. `updated_at` sans fuseau est lu comme UTC.
 * **Test** : `node lib/examen-temps.manual-test.js` (55 contrôles, faux Supabase, horloge simulée, fonctions client extraites d'`examen.html`). Non couverts : veille réelle sur téléphone et horloge d'appareil réellement fausse.
 
+## Examen blanc type Brevet — Partie 1 (`epreuve: 'partie1'`, décisions des 14-15/12/2026)
+
+Épreuve d'automatismes sur le modèle de la Partie 1 du DNB 2027 : **9 questions, 20 minutes, réponses saisies (aucun QCM), note sur 6**. Questions dans **`examen_p1_questions`** (79 questions, 16 familles, `db/examen-p1.sql`, insertion `db/examen-p1-insertion.sql`, contrôle `db/examen-p1.controle.sql`, retour arrière `db/examen-p1.rollback.sql` ; RLS : prof seul, `is_prof()`). Logique pure dans **`lib/examen-partie1.js`** (tirage, normalisation, correction) ; dialogue avec Supabase dans `api/examen.js` (aucune nouvelle fonction Vercel, 12/12).
+
+* **Épreuve** : `demarrer` lit `epreuve` dans le corps ; ensuite (`progression`, `reprise`, `enregistrer`) l'épreuve fait foi **telle qu'écrite dans `examens_progression.epreuve`**, jamais telle qu'envoyée. Colonnes `epreuve` (`'complet'` par défaut, `'partie1'`) sur `examens_progression` et `examens_blancs`, **toujours écrites explicitement** (l'upsert ne touche que les colonnes présentes : une ancienne ligne garderait son épreuve).
+* **Tirage** : 4 calcul + 2 géométrie + 3 autres, une question au plus par famille, **2 questions à deux étapes placées parmi les 3 dernières**. Questions vues : source `'examen_p1'`, **reboucle par famille** (une famille dont toutes les questions ont été vues repart seule), ordre purge → tirage → marquage, fail-open.
+* **Statut** : un élève ne reçoit que les questions `actif` ; **le compte prof reçoit aussi les `brouillon`** (test en préversion avant la bascule). Moins de 9 questions tirables : `503 { code: 'banque_insuffisante' }`.
+* **Jamais `reponse` ni `explication` avant la remise** (`COLONNES_P1_CLIENT`, `questionPourClient`).
+* **Correction (serveur seul)** : tout ou rien par question, détail `cases` pour l'affichage. Nombres comparés **exactement en chaînes normalisées** (virgule ou point, espaces et espaces insécables ignorées, moins typographique, zéros inutiles), jamais en flottants. Fraction : **numérateur et dénominateur exacts** (forme irréductible exigée, signe porté par le numérateur). Notation scientifique : mantisse et exposant exacts (12 × 10⁷ refusé). `nombre` peut avoir plusieurs valeurs acceptées ; `ensemble` (deux solutions) dans n'importe quel ordre. Une question sans réponse est fausse et reçoit sa correction.
+* **Note** = bonnes × 6 ÷ 9, au dixième (`note_sur_6`) ; `examens_blancs.score` = bonnes réponses, `total` = 9, `scores_themes` = résultats par famille.
+* **Temps** : `DUREE_P1_S` = 20 min (`lib/examen-partie1.js`), mêmes règles que l'examen complet (`heure_fin` serveur, marge de 60 s, hors délai = réponses stockées seules, soumission automatique par `reprise` jusqu'à la dernière activité).
+* **L'examen complet (`epreuve` absente) n'a pas changé**, à part l'écriture explicite de `epreuve: 'complet'`.
+* **Test** : `node lib/examen-partie1.manual-test.js` (1 112 contrôles : les 79 réponses lues dans le SQL d'insertion avec variantes et réponses fausses, 3 000 tirages, handler de bout en bout ; vérifié par mutation).
+
 ## CHANTIER — Mémoire des questions vues (terminé)
 
 Quiz normal PR #24, durcissement du diagnostic PR #25, examen blanc type Brevet PR #26, extraction du socle commun dans la PR qui a ajouté cette section.
@@ -299,7 +313,7 @@ Avant ce chantier, rien n'empêchait un élève de revoir indéfiniment les mêm
 
 ### Le mécanisme
 
-Table `questions_vues` (`user_id`, `question_id`, `source`, contrainte unique sur le triplet, RLS `auth.uid() = user_id`). `source` vaut `'banque'` (quiz normal) ou `'examen'` (examen blanc type Brevet) — les deux tables de questions partagent le même espace d'ids, c'est cette colonne qui les sépare.
+Table `questions_vues` (`user_id`, `question_id`, `source`, contrainte unique sur le triplet, RLS `auth.uid() = user_id`). `source` vaut `'banque'` (quiz normal), `'examen'` (examen blanc type Brevet complet) ou `'examen_p1'` (Partie 1, cf. section dédiée) — les deux tables de questions partagent le même espace d'ids, c'est cette colonne qui les sépare.
 
 Socle commun dans **`lib/questions-vues.js`** : contexte élève, lecture, purge, marquage, étanchéité des erreurs. L'accès passe par `memoireQuestionsVues('banque' | 'examen')`, qui lie la source une fois pour tout le fichier appelant — une source erronée répétée aux points d'appel enverrait un `DELETE` sur les questions vues de l'autre parcours, sans rien signaler.
 
