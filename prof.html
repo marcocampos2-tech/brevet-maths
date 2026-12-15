@@ -1598,7 +1598,7 @@ function figurePythagoreComposeSVG(f,maxW){
 }
 
 // Figure « courbe » : représentation graphique d'une fonction dans un repère quadrillé, à l'échelle (carreaux carrés).
-// Fenêtre xmin/xmax/ymin/ymax entiers ; courbes (1 ou 2) = "points" triés par x (lisse:true = cubique monotone passant exactement
+// Fenêtre xmin/xmax/ymin/ymax entiers ; courbes (0, 1 ou 2 ; 0 seulement avec des points) = "points" triés par x (lisse:true = cubique monotone passant exactement
 // par tous les points, sinon polyligne) ou "droite" {a,b} (y = ax+b coupée aux bords) ; points marqués {nom,x,y} (nom seul, sans coordonnées) ;
 // pas_etiquette_x / pas_etiquette_y facultatifs (entiers, défaut 1). Type, fenêtre, courbes ou points invalides : chaîne vide, jamais d'exception.
 // axe_x / axe_y facultatifs : titre de l'axe horizontal / vertical, avec son unité (« prix (€) »), 16 caractères au plus, sans < > & " ; invalide ou trop large : chaîne vide.
@@ -1618,9 +1618,10 @@ function figureCourbeSVG(f,maxW){
     if(f.axe_x!==undefined&&f.axe_x!==null){if(!titreOk(f.axe_x))return '';titX=f.axe_x.trim()}
     if(f.axe_y!==undefined&&f.axe_y!==null){if(!titreOk(f.axe_y))return '';titY=f.axe_y.trim()}
     var nomOk=function(s){return typeof s==='string'&&/^[A-Za-z][A-Za-z0-9]{0,2}$/.test(s)}
-    if(!Array.isArray(f.courbes)||f.courbes.length<1||f.courbes.length>2)return ''
+    // courbes : 0, 1 ou 2 ; sans courbe (repère avec des points seuls, Partie 1 de l'examen), au moins un point
     var pm=f.points===undefined||f.points===null?[]:f.points
     if(!Array.isArray(pm)||pm.length>12)return ''
+    if(!Array.isArray(f.courbes)||f.courbes.length>2||(f.courbes.length<1&&pm.length<1))return ''
     var nx=xmax-xmin,ny=ymax-ymin
     // carreaux carrés ; fenêtre très haute (hauteur > 2 × largeur) : carreaux plus larges que hauts (au plus 3 fois, jamais plus de 40 px),
     // le tracé reste fidèle aux coordonnées du repère (une droite de pente 3 reste de pente 3 en unités)
