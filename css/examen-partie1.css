@@ -54,9 +54,11 @@
 .p1-puce { min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 22px; border: 1.5px solid #d0d0c8; background: #fff; color: #1a1a1a; font-size: 15px; font-weight: 500; cursor: pointer; font-family: inherit; }
 .p1-puce.p1-on { background: #3730a3; border-color: #3730a3; color: #fff; }
 .p1-effacer { align-self: flex-start; min-height: 44px; padding: 0 4px; border: none; background: none; font-size: 14px; color: #3730a3; text-decoration: underline; cursor: pointer; font-family: inherit; }
-.p1-expression { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 10px 12px; background: #f5f5f0; border-radius: 8px; font-size: 18px; }
+/* Expression à trous : texte en ligne (et non en flex) pour qu'une parenthèse
+   reste collée à sa case au retour à la ligne, coupure aux espaces seulement. */
+.p1-expression { display: block; line-height: 2.5; padding: 8px 12px; background: #f5f5f0; border-radius: 8px; font-size: 18px; }
 .p1-texte { white-space: pre-wrap; }
-.p1-trou { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; height: 32px; padding: 0 6px; border-radius: 6px; font-size: 16px; border: 1.5px dashed #888; background: #fff; color: #666; }
+.p1-trou { vertical-align: middle; margin: 0 4px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 34px; padding: 0 8px; border-radius: 6px; font-size: 16px; border: 1.5px dashed #888; background: #fff; color: #666; }
 .p1-trou.p1-plein { border-style: solid; border-color: #1a1a1a; color: #1a1a1a; font-weight: 600; }
 .p1-rang { display: flex; align-items: flex-start; gap: 8px; }
 .p1-rang-num { width: 22px; flex-shrink: 0; padding-top: 10px; font-size: 18px; font-weight: 700; color: #666; }
@@ -102,12 +104,16 @@
 .p1-boite.p1-ok { border-color: #16a34a; background: #f0fdf4; color: #15803d; }
 .p1-boite.p1-ko { border-color: #dc2626; background: #fef2f2; color: #dc2626; }
 .p1-boite-exp { min-width: 32px; height: 26px; font-size: 13px; padding: 0 5px; }
-.p1-boite-trou { height: 32px; font-size: 15px; }
+.p1-boite-trou { min-width: 52px; height: 36px; font-size: 16px; }
 .p1-puissance-cor { display: inline-flex; align-items: flex-start; gap: 4px; }
 .p1-puissance-cor > .p1-boite:first-child { margin-top: 10px; }
 .p1-fois-cor { margin-top: 18px; font-size: 17px; }
 .p1-ou-cor { margin: 0 4px; color: #666; }
-.p1-expression-cor { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.p1-expression-cor { display: block; line-height: 2.7; font-size: 17px; }
+.p1-expression-cor .p1-boite { vertical-align: middle; margin: 0 4px; line-height: 1; }
+/* Trous : l'expression passe sous « Ta réponse », sur toute la largeur. */
+.p1-cor-ligne-large { flex-direction: column; align-items: flex-start; gap: 6px; }
 .p1-parmi { font-size: 15px; font-weight: 600; color: #15803d; }
 .p1-partiel { font-size: 13px; color: #666; margin-top: 2px; }
 .p1-explication { margin-top: 0; }
+.p1-cor-ligne-large .p1-cor-val { display: block; width: 100%; }

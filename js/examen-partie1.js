@@ -617,6 +617,7 @@
     Q.forEach(function (q, i) {
       var c = correction[q.id] || { juste: false, cases: [] }
       var e = E[i], repondu = estRepondue(q, e)
+      var large = q.format === 'trous' ? ' p1-cor-ligne-large' : ''
       var badge = c.juste ? '<span class="p1-badge p1-badge-ok">✓ Bravo !</span>'
         : (repondu ? '<span class="p1-badge p1-badge-ko">✗ Pas tout à fait</span>' : '<span class="p1-badge p1-badge-ko">Pas de réponse</span>')
       h += '<div class="card p1-carte" id="p1-cor-' + i + '">' +
@@ -625,9 +626,9 @@
         '<p class="q-text">' + exp(insec(q.enonce)) + '</p>' +
         figureHtml(q, options.renderFigure) +
         '<div class="p1-cor-lignes">' +
-        '<div class="p1-cor-ligne"><span class="p1-cor-lib ' + (c.juste ? 'p1-vert' : 'p1-rouge') + '">Ta réponse</span><span class="p1-cor-val">' +
+        '<div class="p1-cor-ligne' + large + '"><span class="p1-cor-lib ' + (c.juste ? 'p1-vert' : 'p1-rouge') + '">Ta réponse</span><span class="p1-cor-val">' +
         (repondu ? taReponseHtml(q, e, c.cases || [], c.reponse) : '<span class="p1-vide">pas de réponse</span>') + '</span></div>' +
-        (c.juste ? '' : '<div class="p1-cor-ligne"><span class="p1-cor-lib p1-vert">La bonne réponse</span><span class="p1-cor-val">' + bonneReponseHtml(q, c.reponse) + '</span></div>') +
+        (c.juste ? '' : '<div class="p1-cor-ligne' + large + '"><span class="p1-cor-lib p1-vert">La bonne réponse</span><span class="p1-cor-val">' + bonneReponseHtml(q, c.reponse) + '</span></div>') +
         (repondu && !c.juste ? phrasePartielle(q, c.cases || []) : '') +
         '</div>' +
         '<div class="explication p1-explication">' + expl(c.explication || '') + '</div>' +
