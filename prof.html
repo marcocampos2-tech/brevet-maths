@@ -2836,8 +2836,10 @@ function render() {
       h+='<tr><td style="font-size:12px;color:#999">'+dateStr(e.created_at)+'</td><td><strong>'+escHtml(nom)+'</strong></td><td>'+epreuveCell+'</td>'
       h+='<td>'+scoreCell+'</td><td>'+mentionCell+'</td><td style="font-size:12px;white-space:nowrap">'+fmt(mins,secs)+'</td>'
       if (p1) {
+        // « Tout est à revoir » quand aucune réponse n'est bonne (16/12/2026) : la liste des 9 notions était illisible.
         const revoir=window.ExamenRepere.aRevoir(e.scores_themes)
-        h+='<td colspan="4" style="font-size:12px">'+(e.abandonne?'<span style="color:#999">—</span>':escHtml(window.ExamenRepere.texteBlocs(e.scores_themes)||'—')+(revoir.length?' <span style="color:var(--muted)">— À revoir : '+escHtml(revoir.join(', '))+'</span>':''))+'</td></tr>'
+        const toutFaux=revoir.length>0&&window.ExamenRepere.blocs(e.scores_themes).every(b=>b.ok===0)
+        h+='<td colspan="4" style="font-size:12px">'+(e.abandonne?'<span style="color:#999">—</span>':escHtml(window.ExamenRepere.texteBlocs(e.scores_themes)||'—')+(revoir.length?' <span style="color:var(--muted)">— '+(toutFaux?'Tout est à revoir':'À revoir : '+escHtml(revoir.join(', ')))+'</span>':''))+'</td></tr>'
       } else {
         h+='<td style="text-align:center;font-size:12px">'+escHtml(sc.nombres)+'</td><td style="text-align:center;font-size:12px">'+escHtml(sc.stats)+'</td>'
         h+='<td style="text-align:center;font-size:12px">'+escHtml(sc.geo)+'</td><td style="text-align:center;font-size:12px">'+escHtml(sc.grandeurs)+'</td></tr>'
