@@ -91,8 +91,19 @@
   }
 
   // Noms des notions dont au moins une question est fausse.
-  function aRevoir(scoresThemes) {
-    return lignesFamilles(scoresThemes).filter(function (x) { return x.ok < x.total }).map(function (x) { return x.nom })
+  // ordreFamilles (facultatif) : codes de famille dans l'ordre des questions de
+  // l'examen (Q1 à Q9), pour lister les notions comme l'écran de résultat de
+  // l'élève (16/12/2026). Une famille absente de l'ordre garde sa place
+  // habituelle, après les autres ; sans ordre : calcul, géométrie, autres.
+  function aRevoir(scoresThemes, ordreFamilles) {
+    var lignes = lignesFamilles(scoresThemes).filter(function (x) { return x.ok < x.total })
+    if (Array.isArray(ordreFamilles) && ordreFamilles.length) {
+      var rang = function (code) { var i = ordreFamilles.indexOf(code); return i < 0 ? ordreFamilles.length : i }
+      lignes = lignes.map(function (x, i) { return { x: x, i: i } })
+        .sort(function (a, b) { return rang(a.x.code) - rang(b.x.code) || a.i - b.i })
+        .map(function (o) { return o.x })
+    }
+    return lignes.map(function (x) { return x.nom })
   }
 
   // « Calcul 3/4 · Géométrie 2/2 · Autres 2/3 »
