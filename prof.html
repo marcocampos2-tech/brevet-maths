@@ -70,10 +70,10 @@ nav { display: flex; justify-content: space-between; align-items: center; paddin
 .badge-admis { background: #f5f5f5; color: #555; border: 1px solid #ccc; }
 .badge-insuf { background: var(--red-bg); color: var(--red); border: 1px solid #fca5a5; }
 /* Examen blanc type Brevet, Partie 1 (16/12/2026) : épreuve et repère « réussi » (au moins 7 sur 9). */
-.badge-p1 { background: var(--blue-bg); color: var(--blue); }
-.badge-ancien { background: #F3F1EA; color: var(--muted); }
-.badge-reussi { background: var(--green-bg); color: var(--green); }
-.badge-insuffisant { background: var(--amber-bg); color: #8a6416; }
+.badge-p1 { background: var(--blue-bg); color: var(--blue); white-space: nowrap; }
+.badge-ancien { background: #F3F1EA; color: var(--muted); white-space: nowrap; }
+.badge-reussi { background: var(--green-bg); color: var(--green); white-space: nowrap; }
+.badge-insuffisant { background: var(--amber-bg); color: #8a6416; white-space: nowrap; }
 .overlay { display: none; position: fixed; inset: 0; background: rgba(27,42,74,.45); z-index: 200; align-items: center; justify-content: center; }
 .overlay.active { display: flex; }
 .modal { background: white; border-radius: 16px; padding: 1.75rem; max-width: 620px; width: 92%; max-height: 88vh; overflow-y: auto; }
@@ -2834,7 +2834,7 @@ function render() {
       const scoreCell=e.abandonne?'<span style="color:#999">Abandonné</span>':p1?'<strong>'+escHtml(scoreExamTxt(e))+'</strong>':'<strong>'+escHtml(e.score)+'/20</strong> <span style="font-size:11px;color:'+(p>=50?'#2F9E5C':'#9E2B25')+'">'+p+'%</span>'
       const mentionCell=e.abandonne?'':p1?badgeRepereP1(e):mentionBadge(p)
       h+='<tr><td style="font-size:12px;color:#999">'+dateStr(e.created_at)+'</td><td><strong>'+escHtml(nom)+'</strong></td><td>'+epreuveCell+'</td>'
-      h+='<td>'+scoreCell+'</td><td>'+mentionCell+'</td><td style="font-size:12px">'+fmt(mins,secs)+'</td>'
+      h+='<td>'+scoreCell+'</td><td>'+mentionCell+'</td><td style="font-size:12px;white-space:nowrap">'+fmt(mins,secs)+'</td>'
       if (p1) {
         const revoir=window.ExamenRepere.aRevoir(e.scores_themes)
         h+='<td colspan="4" style="font-size:12px">'+(e.abandonne?'<span style="color:#999">—</span>':escHtml(window.ExamenRepere.texteBlocs(e.scores_themes)||'—')+(revoir.length?' <span style="color:var(--muted)">— À revoir : '+escHtml(revoir.join(', '))+'</span>':''))+'</td></tr>'
