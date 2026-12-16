@@ -130,7 +130,7 @@ async function emailExamenP1(req, res, userId, SUPA_URL, SUPA_KEY) {
   const headers = { 'Authorization': `Bearer ${SUPA_KEY}`, 'apikey': SUPA_KEY }
 
   const rRes = await fetch(
-    `${SUPA_URL}/rest/v1/examens_blancs?tentative_id=eq.${tentative}&user_id=eq.${encodeURIComponent(userId)}&epreuve=eq.partie1&abandonne=eq.false&select=score,total,scores_themes,temps_secondes,created_at&limit=1`,
+    `${SUPA_URL}/rest/v1/examens_blancs?tentative_id=eq.${tentative}&user_id=eq.${encodeURIComponent(userId)}&epreuve=eq.partie1&abandonne=eq.false&select=score,total,scores_themes,temps_secondes,created_at,questions_posees&limit=1`,
     { headers }
   )
   if (!rRes.ok) {
@@ -141,8 +141,28 @@ async function emailExamenP1(req, res, userId, SUPA_URL, SUPA_KEY) {
   const resultat = Array.isArray(lignes) ? lignes[0] : null
   if (!resultat) return res.status(200).json({ success: false, raison: 'resultat-introuvable' })
 
+  // Ordre des questions (16/12/2026) : « À revoir » suit Q1 à Q9, comme l'écran
+  // de l'élève. Lecture des familles des questions posées ; en cas d'échec,
+  // ordre habituel (calcul, géométrie, autres) : l'email part quand même.
+  let ordreFamilles = null
+  const ids = Array.isArray(resultat.questions_posees) ? resultat.questions_posees.filter(id => Number.isInteger(id)).slice(0, 20) : []
+  if (ids.length) {
+    try {
+      const qRes = await fetch(`${SUPA_URL}/rest/v1/examen_p1_questions?id=in.(${ids.join(',')})&select=id,famille`, { headers })
+      if (qRes.ok) {
+        const qs = await qRes.json()
+        const famille = new Map((Array.isArray(qs) ? qs : []).map(q => [q.id, q.famille]))
+        ordreFamilles = ids.map(id => famille.get(id)).filter(Boolean)
+      } else {
+        console.log('brevet-blanc partie1: ordre des questions illisible, statut', qRes.status)
+      }
+    } catch (e) {
+      console.log('brevet-blanc partie1: ordre des questions illisible,', e.name)
+    }
+  }
+
   if (req.body.apercu === true) {
-    const { sujet, html } = rendreEmailP1({ prenom, nom, resultat, lienDesabonnement: '', test: false })
+    const { sujet, html } = rendreEmailP1({ prenom, nom, resultat, lienDesabonnement: '', test: false, ordreFamilles })
     return res.status(200).json({ success: true, apercu: true, sujet, html })
   }
 
@@ -167,7 +187,7 @@ async function emailExamenP1(req, res, userId, SUPA_URL, SUPA_KEY) {
   const rateOk = await verifierRateLimit('brevet-blanc:' + userId)
   if (!rateOk) return res.status(429).json({ error: 'Trop d\'emails envoyés à cette adresse. Réessayez plus tard.' })
 
-  const { sujet, html } = rendreEmailP1({ prenom, nom, resultat, lienDesabonnement: dest.test ? dest.to : emailParent, test: dest.test })
+  const { sujet, html } = rendreEmailP1({ prenom, nom, resultat, lienDesabonnement: dest.test ? dest.to : emailParent, test: dest.test, ordreFamilles })
   const envoi = await envoyerA(dest, sujet, html)
   if (!envoi.ok) {
     console.log('Erreur brevet-blanc partie1: envoi refusé, statut', envoi.status)
