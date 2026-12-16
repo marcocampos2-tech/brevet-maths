@@ -14,13 +14,14 @@
 <script src="/js/figure-script.js?v=2"></script>
 <script src="/js/figure-grille.js?v=1"></script>
 <script src="/js/figure-geo.js?v=1"></script>
-<script src="/js/examen-partie1.js?v=1"></script>
+<script src="/js/examen-repere.js?v=1"></script>
+<script src="/js/examen-partie1.js?v=2"></script>
 <link rel="stylesheet" href="/css/exposants.css?v=1">
 <link rel="stylesheet" href="/css/explication.css?v=1">
 <link rel="stylesheet" href="/css/figure-script.css?v=2">
 <link rel="stylesheet" href="/css/figure-grille.css?v=1">
 <link rel="stylesheet" href="/css/figure-geo.css?v=1">
-<link rel="stylesheet" href="/css/examen-partie1.css?v=1">
+<link rel="stylesheet" href="/css/examen-partie1.css?v=3">
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f0; min-height: 100vh; }
@@ -1451,15 +1452,16 @@ async function sauvegarder(){
     // avant l'appel (getSession() rafraîchit un jeton expiré) plutôt que de
     // réutiliser accessToken, tenu à jour pour pagehide mais potentiellement
     // ancien après un examen long.
-    // Partie 1 : pas encore d'email au parent (l'email « brevet-blanc » suppose
-    // 20 questions ; il sera adapté avec l'historique, cf. docs/TODO.md n°11).
-    if(emailParent&&!modeP1){
+    // Partie 1 (16/12/2026) : le navigateur n'envoie que l'identifiant de la
+    // tentative ; le serveur relit le résultat enregistré dans examens_blancs
+    // (score, temps, notions), jamais les valeurs du navigateur.
+    if(emailParent){
       try{
         const {data:sessionEmail}=await sb.auth.getSession()
         const jetonEmail=sessionEmail&&sessionEmail.session?sessionEmail.session.access_token:null
         if(!jetonEmail){console.warn('Email résultat non envoyé : session introuvable')}
         else{
-          const resEmail=await fetch('/api/email',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+jetonEmail},body:JSON.stringify({type:'brevet-blanc',prenom:prenom||'',nom:nom||'',score:data.score,total:20,scoresThemes:data.themes,tempsSecondes:tempsSecondes})})
+          const resEmail=await fetch('/api/email',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+jetonEmail},body:JSON.stringify(modeP1?{type:'brevet-blanc',epreuve:'partie1',tentative_id:tentativeId,prenom:prenom||'',nom:nom||''}:{type:'brevet-blanc',prenom:prenom||'',nom:nom||'',score:data.score,total:20,scoresThemes:data.themes,tempsSecondes:tempsSecondes})})
           if(resEmail.ok){console.log('✅ Email envoyé')}
           else{console.warn('Email résultat non envoyé, statut',resEmail.status);showToast('L\'email au parent n\'a pas pu être envoyé.','orange')}
         }

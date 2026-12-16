@@ -6,6 +6,7 @@ const { dateParis, dateRecapValide, libelleJour, lignesActivite, resumeJour, for
 const { UUID, lireProfil, lireHistorique, calculerBilan } = require('../lib/bilan-email')
 const { resoudreDestinataire, envoyerA } = require('../lib/garde-envoi')
 const { formater: formaterPrenom } = require('../js/prenom') // affichage seulement : jamais écrit en base
+const { rendreEmailP1 } = require('../lib/email-examen-p1')
 
 function esc(s) {
   return String(s == null ? '' : s)
@@ -105,6 +106,74 @@ function themesBornes(scoresThemes) {
     themes.push({ nom: nettoyerTexte(nom, THEME_NOM_MAX), ok: Math.min(ok, total), total })
   }
   return themes
+}
+
+// ═══════════════════════════════════════════
+// EXAMEN BLANC TYPE BREVET, PARTIE 1 — email au parent (16/12/2026)
+// Corps : { type:'brevet-blanc', epreuve:'partie1', tentative_id, prenom?, nom?, apercu? }
+// Le résultat (score, total, notions, durée, date) est relu dans examens_blancs
+// par la clé service, filtré sur l'élève du jeton : aucune valeur de score ne
+// vient du navigateur. Prénom et nom du navigateur ne servent qu'à l'affichage,
+// nettoyés et échappés (comme l'email de l'ancien examen).
+// apercu: true → { sujet, html } sans envoi, sans quota (vérifier le rendu en
+// aperçu Vercel, compte prof compris). Envoi par lib/garde-envoi.js : hors
+// production, seule l'adresse EMAIL_TEST_DESTINATAIRE peut recevoir.
+// ═══════════════════════════════════════════
+async function emailExamenP1(req, res, userId, SUPA_URL, SUPA_KEY) {
+  const tentative = String(req.body.tentative_id || '')
+  if (!UUID.test(tentative)) return res.status(400).json({ error: 'tentative_id invalide' })
+  if ((req.body.prenom != null && typeof req.body.prenom !== 'string') || (req.body.nom != null && typeof req.body.nom !== 'string')) {
+    return res.status(400).json({ error: 'prenom/nom invalides' })
+  }
+  const prenom = nettoyerTexte(req.body.prenom, NOM_ELEVE_MAX)
+  const nom = nettoyerTexte(req.body.nom, NOM_ELEVE_MAX)
+  const headers = { 'Authorization': `Bearer ${SUPA_KEY}`, 'apikey': SUPA_KEY }
+
+  const rRes = await fetch(
+    `${SUPA_URL}/rest/v1/examens_blancs?tentative_id=eq.${tentative}&user_id=eq.${encodeURIComponent(userId)}&epreuve=eq.partie1&abandonne=eq.false&select=score,total,scores_themes,temps_secondes,created_at&limit=1`,
+    { headers }
+  )
+  if (!rRes.ok) {
+    console.log('Erreur brevet-blanc partie1: lecture du résultat refusée, statut', rRes.status)
+    return res.status(500).json({ error: 'Lecture du résultat impossible' })
+  }
+  const lignes = await rRes.json()
+  const resultat = Array.isArray(lignes) ? lignes[0] : null
+  if (!resultat) return res.status(200).json({ success: false, raison: 'resultat-introuvable' })
+
+  if (req.body.apercu === true) {
+    const { sujet, html } = rendreEmailP1({ prenom, nom, resultat, lienDesabonnement: '', test: false })
+    return res.status(200).json({ success: true, apercu: true, sujet, html })
+  }
+
+  const profilRes = await fetch(
+    `${SUPA_URL}/rest/v1/profils?user_id=eq.${encodeURIComponent(userId)}&select=email_parent,email_actif&limit=1`,
+    { headers }
+  )
+  if (!profilRes.ok) {
+    console.log('Erreur brevet-blanc partie1: lecture profils refusée, statut', profilRes.status)
+    return res.status(500).json({ error: 'Lecture du profil impossible' })
+  }
+  const profils = await profilRes.json()
+  const emailParent = Array.isArray(profils) && profils[0] && typeof profils[0].email_parent === 'string'
+    ? profils[0].email_parent.trim()
+    : ''
+  if (!emailParent) return res.status(200).json({ success: false, raison: 'pas-de-destinataire' })
+  if (profils[0].email_actif === false) return res.status(200).json({ success: false, raison: 'desabonne' })
+
+  const dest = resoudreDestinataire(emailParent)
+  if (!dest.to) return res.status(200).json({ success: false, raison: 'envoi-desactive' })
+
+  const rateOk = await verifierRateLimit('brevet-blanc:' + userId)
+  if (!rateOk) return res.status(429).json({ error: 'Trop d\'emails envoyés à cette adresse. Réessayez plus tard.' })
+
+  const { sujet, html } = rendreEmailP1({ prenom, nom, resultat, lienDesabonnement: dest.test ? dest.to : emailParent, test: dest.test })
+  const envoi = await envoyerA(dest, sujet, html)
+  if (!envoi.ok) {
+    console.log('Erreur brevet-blanc partie1: envoi refusé, statut', envoi.status)
+    return res.status(500).json({ error: 'Erreur envoi email' })
+  }
+  return res.status(200).json({ success: true })
 }
 
 function jetonBearer(enteteAuthorization) {
@@ -607,6 +676,9 @@ export default async function handler(req, res) {
       // pct éventuellement présents dans le corps sont ignorés).
       const userId = await verifierToken(jetonBearer(authHeaderEntrant), SUPA_URL, SUPA_KEY)
       if (!userId) return res.status(401).json({ error: 'Non autorisé' })
+
+      // ── Partie 1 (16/12/2026) : le résultat est relu dans examens_blancs.
+      if (req.body.epreuve === 'partie1') return await emailExamenP1(req, res, userId, SUPA_URL, SUPA_KEY)
 
       // ── Valeurs du client : bornées, pas rejetées. 400 seulement si le type
       // est absurde.

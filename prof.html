@@ -69,6 +69,11 @@ nav { display: flex; justify-content: space-between; align-items: center; paddin
 .badge-ab { background: var(--amber-bg); color: #8a6416; border: 1px solid var(--amber); }
 .badge-admis { background: #f5f5f5; color: #555; border: 1px solid #ccc; }
 .badge-insuf { background: var(--red-bg); color: var(--red); border: 1px solid #fca5a5; }
+/* Examen blanc type Brevet, Partie 1 (16/12/2026) : épreuve et repère « réussi » (au moins 7 sur 9). */
+.badge-p1 { background: var(--blue-bg); color: var(--blue); white-space: nowrap; }
+.badge-ancien { background: #F3F1EA; color: var(--muted); white-space: nowrap; }
+.badge-reussi { background: var(--green-bg); color: var(--green); white-space: nowrap; }
+.badge-insuffisant { background: var(--amber-bg); color: #8a6416; white-space: nowrap; }
 .overlay { display: none; position: fixed; inset: 0; background: rgba(27,42,74,.45); z-index: 200; align-items: center; justify-content: center; }
 .overlay.active { display: flex; }
 .modal { background: white; border-radius: 16px; padding: 1.75rem; max-width: 620px; width: 92%; max-height: 88vh; overflow-y: auto; }
@@ -270,6 +275,7 @@ nav { display: flex; justify-content: space-between; align-items: center; paddin
 <script src="/js/catalogue.js?v=3"></script>
 <script src="/js/niveaux.js?v=9"></script>
 <script src="/js/prenom.js?v=1"></script>
+<script src="/js/examen-repere.js?v=1"></script>
 <script src="/js/exposants.js?v=1"></script>
 <script src="/js/figure-script.js?v=2"></script>
 <script src="/js/figure-grille.js?v=1"></script>
@@ -561,6 +567,15 @@ function scoresExamen(th) {
   return { nombres: sc('nombre'), geo: sc('espace')||sc('geom'), stats: sc('organisation')||sc('stat'), grandeurs: sc('grandeur')||sc('algo') }
 }
 
+// Examen blanc type Brevet, Partie 1 (16/12/2026) : « 7/9 » et repère
+// « Réussi » (au moins 70 %, règle de js/examen-repere.js) ; jamais de « /20 »,
+// de pourcentage ni de mention. L'ancien examen garde son affichage.
+function estExamP1(e) { return window.ExamenRepere.estPartie1(e) }
+function badgeRepereP1(e) {
+  return window.ExamenRepere.estReussi(e.score, e.total) ? '<span class="badge badge-reussi">Réussi</span>' : '<span class="badge badge-insuffisant">Insuffisant</span>'
+}
+function scoreExamTxt(e) { return estExamP1(e) ? e.score + '/' + e.total : e.score + '/20' }
+
 // Modifié 17/08/2026 : au lieu de rediriger vers index.html, on réaffiche
 // le formulaire de connexion sur place — prof.html reste une page autonome.
 async function logout() {
@@ -592,7 +607,9 @@ function renderRatees(userId) {
     const carte = (val, label) => '<div style="background:var(--bg);border-radius:10px;padding:12px;text-align:center"><div style="font-family:\'Newsreader\',serif;font-size:22px;font-weight:700;color:var(--blue)">'+escHtml(val)+'</div><div style="font-size:11px;color:var(--muted);margin-top:4px">'+escHtml(label)+'</div></div>'
     h += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:1.25rem">'
     h += carte(st.terminees, 'Sessions terminées') + carte(st.interrompues, 'Interrompues') + carte(fmtTemps(st.dureeSec), 'Durée')
-    h += carte(ex ? ex.score + '/20' : 'Aucun', ex ? 'Dernier examen blanc type Brevet · ' + dateStr(ex.created_at) : 'Dernier examen blanc type Brevet')
+    const exP1 = ex && estExamP1(ex)
+    h += carte(!ex ? 'Aucun' : scoreExamTxt(ex) + (exP1 && window.ExamenRepere.estReussi(ex.score, ex.total) ? ' ✓' : ''),
+      !ex ? 'Dernier examen blanc type Brevet' : 'Dernier examen blanc type Brevet · ' + (exP1 ? 'Partie 1' : 'ancien format') + ' · ' + dateStr(ex.created_at))
     h += '</div>'
   }
   const toutes = agregerRatees(id ? ROWS.filter(r => r.user_id === id) : ROWS)
@@ -2768,7 +2785,7 @@ function render() {
   ELEVES.forEach(e => {
     const rows=ROWS.filter(r=>r.user_id===e.user_id).filter(r=>!r.abandonne), exam=examMap[e.user_id]
     const nomCell = '<div class="eleve-cell"><div class="avatar">'+escHtml(initiales(e.prenom,e.nom))+'</div><button class="btn btn-sm btn-blue" onclick="openFiche(\''+escAttrJs(e.user_id)+'\')">'+escHtml(e.prenom)+'</button></div>'
-    const examCell=!exam?'<td style="color:#999;font-size:11px">—</td>':(()=>{ const ep=pct(exam.score,exam.total); return '<td><span style="color:'+color(ep)+';font-weight:700">'+escHtml(exam.score)+'/20</span><br><span style="font-size:10px;color:'+color(ep)+'">'+mentionLabel(ep)+'</span></td>' })()
+    const examCell=!exam?'<td style="color:#999;font-size:11px">—</td>':estExamP1(exam)?'<td><span style="font-weight:700">'+escHtml(scoreExamTxt(exam))+'</span> '+badgeRepereP1(exam)+'<br><span style="font-size:10px;color:var(--muted)">Partie 1</span></td>':(()=>{ const ep=pct(exam.score,exam.total); return '<td><span style="color:'+color(ep)+';font-weight:700">'+escHtml(exam.score)+'/20</span><br><span style="font-size:10px;color:'+color(ep)+'">'+mentionLabel(ep)+'</span></td>' })()
     if (!rows.length) { h+='<tr><td>'+nomCell+'</td><td style="color:#999">—</td>'; THEMES.forEach(()=>{h+='<td style="color:#999">—</td>'}); h+=examCell+'</tr>'; return }
     const gS=rows.reduce((a,r)=>a+r.score,0),gT=rows.reduce((a,r)=>a+r.total,0),gP=pct(gS,gT)
     h+='<tr><td>'+nomCell+'</td>'
@@ -2791,7 +2808,9 @@ function render() {
   h+='<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Élève</th><th>Email parents</th><th>Sessions terminées</th><th>Interrompues</th><th>Durée</th><th>Dernier examen blanc type Brevet</th><th>Dernière activité</th><th>Origine</th><th>Actions</th></tr></thead><tbody>'
   ELEVES.forEach(e=>{
     const st=statsEleve(e.user_id), ex=st.dernierExamen
-    const examCell=ex?'<strong>'+escHtml(ex.score)+'/20</strong> <span style="font-size:11px;color:var(--muted)">· '+dateStr(ex.created_at)+'</span>':'<span style="color:#999;font-size:12px">Aucun</span>'
+    const examCell=!ex?'<span style="color:#999;font-size:12px">Aucun</span>'
+      :estExamP1(ex)?'<strong>'+escHtml(scoreExamTxt(ex))+'</strong> '+badgeRepereP1(ex)+'<br><span style="font-size:11px;color:var(--muted)">Partie 1 · '+dateStr(ex.created_at)+'</span>'
+      :'<strong>'+escHtml(ex.score)+'/20</strong> <span style="font-size:11px;color:var(--muted)">· ancien format</span><br><span style="font-size:11px;color:var(--muted)">'+dateStr(ex.created_at)+'</span>'
     const actCell=st.derniereActivite?dateStr(st.derniereActivite):'<span style="color:#999">—</span>'
     h+='<tr><td><div class="eleve-cell"><div class="avatar">'+escHtml(initiales(e.prenom,e.nom))+'</div><button type="button" class="nom-eleve" onclick="openFiche(\''+escAttrJs(e.user_id)+'\')">'+escHtml(e.prenom)+' '+escHtml(e.nom)+'</button></div></td><td style="color:var(--blue);font-size:12px">'+escHtml(e.email_parent)+'</td><td>'+st.terminees+'</td><td>'+st.interrompues+'</td><td style="white-space:nowrap">'+fmtTemps(st.dureeSec)+'</td><td style="white-space:nowrap">'+examCell+'</td><td style="font-size:12px;white-space:nowrap">'+actCell+'</td><td style="font-size:12px;white-space:nowrap">'+origineLabel(e.source)+'</td>'
     h+='<td><button class="btn btn-sm btn-blue" onclick="openFiche(\''+escAttrJs(e.user_id)+'\')">Fiche</button></td></tr>'
@@ -2805,17 +2824,26 @@ function render() {
   h+='<div class="section" id="sec-examens"><div class="card"><div class="card-title">Résultats Examen blanc type Brevet</div>'
   if (!EXAMENS.length) { h+='<p class="empty">Aucun examen passé.</p>' }
   else {
-    h+='<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Date</th><th>Élève</th><th>Score</th><th>Mention</th><th>Temps</th><th>Nombres</th><th>Organisation</th><th>Géométrie</th><th>Grandeurs</th></tr></thead><tbody>'
+    h+='<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Date</th><th>Élève</th><th>Épreuve</th><th>Score</th><th>Repère</th><th>Temps</th><th>Nombres</th><th>Organisation</th><th>Géométrie</th><th>Grandeurs</th></tr></thead><tbody>'
     EXAMENS.forEach(e=>{
       const p=pct(e.score,e.total),th=e.scores_themes||{},sc=scoresExamen(th)
       const mins=Math.floor(e.temps_secondes/60),secs=e.temps_secondes%60
       const profil=PROFILS[e.user_id],nom=profil?profil.prenom_affiche+' '+profil.nom_affiche:(e.user_id===userIdCourant?'Prof':(e.prenom||'—'))
-      const scoreCell=e.abandonne?'<span style="color:#999">Abandonné</span>':'<strong>'+escHtml(e.score)+'/20</strong> <span style="font-size:11px;color:'+(p>=50?'#2F9E5C':'#9E2B25')+'">'+p+'%</span>'
-      const mentionCell=e.abandonne?'':mentionBadge(p)
-      h+='<tr><td style="font-size:12px;color:#999">'+dateStr(e.created_at)+'</td><td><strong>'+escHtml(nom)+'</strong></td>'
-      h+='<td>'+scoreCell+'</td><td>'+mentionCell+'</td><td style="font-size:12px">'+fmt(mins,secs)+'</td>'
-      h+='<td style="text-align:center;font-size:12px">'+escHtml(sc.nombres)+'</td><td style="text-align:center;font-size:12px">'+escHtml(sc.stats)+'</td>'
-      h+='<td style="text-align:center;font-size:12px">'+escHtml(sc.geo)+'</td><td style="text-align:center;font-size:12px">'+escHtml(sc.grandeurs)+'</td></tr>'
+      const p1=estExamP1(e)
+      const epreuveCell=p1?'<span class="badge badge-p1">Partie 1</span>':'<span class="badge badge-ancien">Ancien</span>'
+      const scoreCell=e.abandonne?'<span style="color:#999">Abandonné</span>':p1?'<strong>'+escHtml(scoreExamTxt(e))+'</strong>':'<strong>'+escHtml(e.score)+'/20</strong> <span style="font-size:11px;color:'+(p>=50?'#2F9E5C':'#9E2B25')+'">'+p+'%</span>'
+      const mentionCell=e.abandonne?'':p1?badgeRepereP1(e):mentionBadge(p)
+      h+='<tr><td style="font-size:12px;color:#999">'+dateStr(e.created_at)+'</td><td><strong>'+escHtml(nom)+'</strong></td><td>'+epreuveCell+'</td>'
+      h+='<td>'+scoreCell+'</td><td>'+mentionCell+'</td><td style="font-size:12px;white-space:nowrap">'+fmt(mins,secs)+'</td>'
+      if (p1) {
+        // « Tout est à revoir » quand aucune réponse n'est bonne (16/12/2026) : la liste des 9 notions était illisible.
+        const revoir=window.ExamenRepere.aRevoir(e.scores_themes)
+        const toutFaux=revoir.length>0&&window.ExamenRepere.blocs(e.scores_themes).every(b=>b.ok===0)
+        h+='<td colspan="4" style="font-size:12px">'+(e.abandonne?'<span style="color:#999">—</span>':escHtml(window.ExamenRepere.texteBlocs(e.scores_themes)||'—')+(revoir.length?' <span style="color:var(--muted)">— '+(toutFaux?'Tout est à revoir':'À revoir : '+escHtml(revoir.join(', ')))+'</span>':''))+'</td></tr>'
+      } else {
+        h+='<td style="text-align:center;font-size:12px">'+escHtml(sc.nombres)+'</td><td style="text-align:center;font-size:12px">'+escHtml(sc.stats)+'</td>'
+        h+='<td style="text-align:center;font-size:12px">'+escHtml(sc.geo)+'</td><td style="text-align:center;font-size:12px">'+escHtml(sc.grandeurs)+'</td></tr>'
+      }
     })
     h+='</tbody></table></div>'
   }
@@ -2840,7 +2868,7 @@ function render() {
   // SESSIONS
   h+='<div class="section" id="sec-sessions"><div class="card"><div class="card-title">30 dernières activités</div>'
   h+='<table class="tbl"><thead><tr><th>Élève</th><th>Type</th><th>Détail</th><th>Score</th><th>Date</th></tr></thead><tbody>'
-  const toutesActivites=[...ROWS.map(r=>({user_id:r.user_id,type:'quiz',detail:(String(r.sous_theme==null?'':r.sous_theme).trim()||r.theme)+' — '+r.difficulte,score:r.score,total:r.total,abandonne:r.abandonne,created_at:r.created_at})),...EXAMENS.filter(e=>!e.abandonne).map(e=>({user_id:e.user_id,type:'examen',detail:'Examen blanc type Brevet',score:e.score,total:e.total,abandonne:e.abandonne,created_at:e.created_at}))]
+  const toutesActivites=[...ROWS.map(r=>({user_id:r.user_id,type:'quiz',detail:(String(r.sous_theme==null?'':r.sous_theme).trim()||r.theme)+' — '+r.difficulte,score:r.score,total:r.total,abandonne:r.abandonne,created_at:r.created_at})),...EXAMENS.filter(e=>!e.abandonne).map(e=>({user_id:e.user_id,type:'examen',detail:'Examen blanc type Brevet · '+(estExamP1(e)?'Partie 1':'ancien format'),score:e.score,total:e.total,abandonne:e.abandonne,created_at:e.created_at}))]
   toutesActivites.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).slice(0,30).forEach(r=>{
     const profil=PROFILS[r.user_id],nom=profil?profil.prenom_affiche+' '+profil.nom_affiche:'—',p=pct(r.score,r.total)
     const typeBadge=r.type==='examen'?'<span class="badge badge-blue">📝 Examen</span>':'<span class="badge badge-banque">🎲 Quiz</span>'
