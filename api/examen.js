@@ -4,7 +4,7 @@ import { melanger } from '../lib/tirage-familles.js'
 import { verifierGateEleve } from '../lib/auth-eleve.js'
 import { verifierToken, verifierProf } from '../lib/auth-token.js'
 import { apresBascule, estVerrouille } from '../lib/gating.js'
-import { DUREE_P1_S, DUREE_P1_MS, tirerPartie1, corrigerPartie1, noteSur6, questionPourClient } from '../lib/examen-partie1.js'
+import { DUREE_P1_S, DUREE_P1_MS, tirerPartie1, corrigerPartie1, questionPourClient } from '../lib/examen-partie1.js'
 
 const ACTIONS_VALIDES = ['demarrer', 'progression', 'reprise', 'enregistrer']
 const DUREE_EXAMEN_MS = 40 * 60 * 1000
@@ -708,7 +708,8 @@ const vues = memoireQuestionsVues('examen')
 // Décisions de CM des 14 et 15/12/2026 : 9 questions tirées dans
 // examen_p1_questions (4 calcul, 2 géométrie, 3 autres, une par famille),
 // réponses saisies (jamais de QCM), correction en tout ou rien par le serveur,
-// note sur 6. Tirage, normalisation et correction : lib/examen-partie1.js.
+// nombre de bonnes réponses (aucune note sur 6 : décision du 15/12/2026, comme
+// le quiz, seulement des faits). Tirage, normalisation et correction : lib/examen-partie1.js.
 // Mêmes garanties que l'examen complet : échéance imposée par le serveur
 // (heure_fin, marge de grâce), reprise, transition abandon → terminé interdite.
 //
@@ -872,7 +873,7 @@ async function reprisePartie1(req, res, userId, prog, SUPA_URL, headers) {
       return res.status(200).json({
         success: true, encours: true, soumisAuto: true, epreuve: 'partie1',
         questions, reponses: reponsesStockees,
-        score: c.nbOk, total: c.total, note_sur_6: noteSur6(c.nbOk, c.total),
+        score: c.nbOk, total: c.total,
         correction: c.correction, familles: c.familles, temps_secondes: tempsAuto,
         duree_s: DUREE_P1_S, maintenant_serveur: Date.now()
       })
@@ -941,7 +942,7 @@ async function enregistrerPartie1(req, res, userId, prog, SUPA_URL, headers) {
 
     return res.status(200).json({
       success: true, epreuve: 'partie1',
-      score: c.nbOk, total: c.total, note_sur_6: noteSur6(c.nbOk, c.total),
+      score: c.nbOk, total: c.total,
       correction: c.correction, familles: c.familles, temps_secondes: tempsServeur,
       ...(apresLimite ? { hors_delai: true } : {})
     })
