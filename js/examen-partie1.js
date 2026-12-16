@@ -7,7 +7,8 @@
 // Un SEUL nom global : window.ExamenP1 (dans un navigateur). Sous Node, le même
 // fichier s'importe par require() (test : lib/examen-partie1-page.manual-test.js).
 // Styles : css/examen-partie1.css. À charger APRÈS js/exposants.js et
-// js/explication.js (utilisés s'ils sont présents).
+// js/explication.js (utilisés s'ils sont présents), et APRÈS js/examen-repere.js
+// (obligatoire : notions, blocs et repère « réussi »).
 //
 // Ce module ne corrige rien : la correction est faite par le serveur
 // (lib/examen-partie1.js). La normalisation ci-dessous ne sert qu'à l'aperçu
@@ -24,17 +25,13 @@
 (function () {
   'use strict'
 
-  var FAMILLES = {
-    FRAC: 'Fractions', PUIS: 'Puissances', DEC: 'Nombres relatifs et décimaux', ARITH: 'Arithmétique',
-    RAC: 'Racines carrées', LITT: 'Calcul littéral', EQ: 'Équations', LONG: 'Longueurs',
-    TRANSF: 'Transformations', MESURE: 'Grandeurs et mesures', ANGLE: 'Angles', TRIGO: 'Trigonométrie',
-    PROP: 'Proportionnalité', DONN: 'Statistiques', FONC: 'Fonctions', ALGO: 'Algorithmique'
-  }
-  var BLOCS = [
-    { cle: 'calcul', nom: 'Nombres et calculs' },
-    { cle: 'geometrie', nom: 'Géométrie' },
-    { cle: 'autres', nom: 'Données, fonctions, algo' }
-  ]
+  // Notions et blocs : source unique js/examen-repere.js (à charger AVANT ce
+  // fichier dans examen.html), avec le repère « réussi » (au moins 7 sur 9).
+  var R = typeof window !== 'undefined' && window.ExamenRepere ? window.ExamenRepere
+    : (typeof require === 'function' ? require('./examen-repere.js') : null)
+  var FAMILLES = {}
+  Object.keys(R.FAMILLES).forEach(function (code) { FAMILLES[code] = R.FAMILLES[code].nom })
+  var BLOCS = R.BLOCS
   var MAUVAIS = 'réponse non reconnue, vérifie ce que tu as tapé'
   var SLOTS = '①②③'
 
@@ -448,7 +445,7 @@
       var date = new Date(e.created_at).toLocaleDateString('fr-FR')
       var p1 = e.epreuve === 'partie1'
       return '<div class="historique-item' + (p1 ? '' : ' p1-ancien') + '"><span>' + esc(date) + '</span><span>' +
-        (p1 ? '<strong>' + e.score + ' bonnes</strong> sur ' + e.total : e.score + ' bonnes sur ' + e.total + ' · ancien format') + '</span></div>'
+        (p1 ? '<strong>' + e.score + ' bonnes</strong> sur ' + e.total + (R.estReussi(e.score, e.total) ? ' <span class="p1-coche" aria-label="objectif atteint">✓</span>' : '') : e.score + ' bonnes sur ' + e.total + ' · ancien format') + '</span></div>'
     }).join('')
     return '<div class="intro-card">' +
       '<div class="intro-icon">📝</div>' +
@@ -481,6 +478,26 @@
       return '<button type="button" class="p1-pastille ' + (ok ? 'p1-ok' : 'p1-ko') + '" aria-label="Question ' + (i + 1) + (ok ? ', bonne réponse' : ', à revoir') + '" onclick="voirCorrection(' + i + ')">' + (i + 1) + '</button>'
     }).join('') + '</div>'
   }
+  // Repère du 16/12/2026 : mêmes mots et mêmes couleurs que la fin d'une
+  // session de quiz (« Session réussie ! » / « Score insuffisant cette fois. »).
+  function repereHtml(nbOk, total) {
+    var min = R.minimumReussi(total)
+    return R.estReussi(nbOk, total)
+      ? '<div class="p1-repere p1-repere-ok"><strong>✅ Examen réussi !</strong><br>Au moins ' + min + ' bonnes réponses sur\u00a0' + total + '.</div>'
+      : '<div class="p1-repere p1-repere-info"><strong>💪 Score insuffisant cette fois.</strong><br>Objectif : au moins ' + min + ' bonnes réponses sur\u00a0' + total + '.</div>'
+  }
+  // « À revoir » : une étiquette par question fausse, dans l'ordre des
+  // questions ; elle ouvre la correction de cette question. Rien si 9/9.
+  function aRevoirHtml(correction) {
+    var items = []
+    Q.forEach(function (q, i) {
+      if (correction[q.id] && correction[q.id].juste) return
+      items.push('<button type="button" class="p1-revoir" onclick="voirCorrection(' + i + ')" aria-label="Question ' + (i + 1) + ', ' + esc(FAMILLES[q.famille] || '') + ' : voir la correction">' +
+        '<span class="p1-revoir-num">Q' + (i + 1) + '</span>' + esc(FAMILLES[q.famille] || 'Question ' + (i + 1)) + ' <span class="p1-revoir-fleche">›</span></button>')
+    })
+    if (!items.length) return ''
+    return '<div class="p1-arevoir"><p class="p1-sous-titre">À revoir</p><div class="p1-revoir-liste">' + items.join('') + '</div></div>'
+  }
   function htmlResultat(r) {
     // r = { nbOk, total, tempsSecondes, dureeS, correction, enregistre, soumisAuto }
     var correction = r.correction || {}
@@ -497,6 +514,7 @@
       '<div class="p1-bonnes">bonnes réponses</div>' +
       '<div class="results-temps">⏱️ ' + dureeTxt(r.tempsSecondes) + ' sur ' + Math.round((r.dureeS || 1200) / 60) + ' min</div>'
     if (r.enregistre) {
+      h += repereHtml(r.nbOk, r.total) + aRevoirHtml(correction)
       h += '<p class="p1-sous-titre">Tes ' + Q.length + ' questions</p>' + pastilles(correction) +
         '<p class="p1-aide">Touche un numéro pour voir sa correction.</p>' +
         '<div class="themes-recap p1-blocs">' + blocs + '</div>' +
@@ -638,7 +656,7 @@
   }
 
   var api = {
-    FAMILLES: FAMILLES, MAUVAIS: MAUVAIS,
+    FAMILLES: FAMILLES, MAUVAIS: MAUVAIS, repereHtml: repereHtml,
     nombreFr: nombreFr, valeurFr: valeurFr, canon: canon,
     etatVide: etatVide, estRepondue: estRepondue, versReponse: versReponse, depuisReponse: depuisReponse, apercu: apercu,
     zoneSaisie: zoneSaisie, svgBarres: svgBarres, phrasePartielle: phrasePartielle, bonneReponseHtml: bonneReponseHtml, taReponseHtml: taReponseHtml,
