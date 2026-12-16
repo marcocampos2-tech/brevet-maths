@@ -154,9 +154,12 @@ let correction={}
 let resultatServeur=null
 // Partie 1 (automatismes, décisions de CM des 14-15/12/2026) : questions
 // saisies, 9 questions, 20 minutes (js/examen-partie1.js, api/examen.js
-// epreuve 'partie1'). Pendant les tests, réservée au compte prof : les élèves
-// gardent l'ancien examen jusqu'à la bascule, qui passera P1_POUR_TOUS à true.
-const P1_POUR_TOUS=false
+// epreuve 'partie1'). Bascule du 16/12/2026 : ouverte à tous les élèves
+// (P1_POUR_TOUS), après l'activation des 79 questions en base
+// (db/examen-p1-activation.sql, à exécuter AVANT la mise en ligne de ce
+// fichier). L'ancien examen n'est plus proposé ; son code reste pour reprendre
+// une tentative ancien format en cours (suppression prévue avec la Partie 2).
+const P1_POUR_TOUS=true
 let modeP1=false
 function p1Disponible(){return P1_POUR_TOUS||(user&&user.app_metadata&&user.app_metadata.role==='prof')}
 function nbReponduesActuel(){return modeP1?ExamenP1.nbRepondues():Object.keys(answers).length}
