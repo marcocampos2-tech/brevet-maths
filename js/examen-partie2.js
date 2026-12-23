@@ -47,6 +47,8 @@
     return String(t || '').split('\n').filter(Boolean).map(function (l) { return '<div>' + esc(l) + '</div>' }).join('')
   }
   function virgule(n) { return String(n).replace('.', ',') }
+  // « ½ » dans les lignes des questions (« ½ pt ») ; le score et l'objectif
+  // s'écrivent en décimal (« 0,5 / 5 », décision de CM du 23/12/2026).
   function points(p) {
     var e = Math.floor(p), d = p - e
     if (d === 0.5) return e === 0 ? '½' : virgule(p)
@@ -219,6 +221,61 @@
     return segs.filter(function (s) { return s.texte === undefined || s.texte !== '' })
   }
 
+  // ── Ce qu'on attend dans un trou (maquette V_Trous, 23/12/2026) ──
+  // Un mot affiché dans le trou, avant même de l'ouvrir. Il dit le GENRE de
+  // réponse, jamais la réponse : pour un choix, le nom tiré du titre du trou
+  // (« La propriété utilisée » → « propriété ») ; sinon « choix ».
+  var MOTS = { nombre: 'nombre', fraction: 'fraction', expression: 'expression', pythagore: 'égalité', rapport: 'fraction', formule: 'formule', decomposition: 'décomposition' }
+  function mot(t) {
+    if (t.saisie.type !== 'choix') return MOTS[t.saisie.type] || ''
+    var ti = String(t.titre || '').trim()
+    if (/^compar/i.test(ti)) return 'comparaison'
+    if (/^conclusion$/i.test(ti)) return 'conclusion'
+    if (/^nature /i.test(ti)) return 'nature'
+    var m = /^(?:Le |La |Les |L')(?:plus grand |nom de la )?([A-Za-zÀ-ÿ]+)/.exec(ti)
+    return m ? m[1].toLowerCase() : 'choix'
+  }
+  // Titre du panneau sans le modèle de réponse : « L'égalité à construire :
+  // □² = □² + □² » révélait Pythagore avant même le trou de la propriété.
+  function titreCourt(t) {
+    return String(t.titre || '').replace(/\s*:\s*□.*$/, '').replace(/\s*\((?:touches?|bouton|chacune)[^)]*\)/g, '').trim()
+  }
+  // L'unité écrite juste après le trou dans la ligne (« Donc DE = ③ cm. » → « cm »).
+  function uniteApres(p, n) {
+    for (var i = 0; i < p.lignes.length; i++) {
+      var k = p.lignes[i].indexOf(NUM[n - 1])
+      if (k < 0) continue
+      var m = /^\s*([A-Za-zµ€%°]+[²³]?|[€%°])(?=[\s.,;:)]|$)/.exec(p.lignes[i].slice(k + 1))
+      // Mots de liaison (« ① ou ② », « ① et ② », « ① x ») : pas une unité.
+      return m && !/^(?:ou|et|x|par|de|des|du|le|la|les|un|une|est|sont|donc|car|en|à|au|aux|sur|pour)$/i.test(m[1]) ? m[1] : ''
+    }
+    return ''
+  }
+  function aide(p, t) {
+    switch (t.saisie.type) {
+      case 'choix': return 'Touche ta réponse.'
+      case 'nombre':
+        if (/fraction/i.test(t.titre)) return 'Écris un nombre ; pour une fraction, utilise la barre « / ».'
+        return uniteApres(p, t.n) ? 'Écris seulement le nombre : l\'unité est déjà écrite après le trou.' : 'Écris seulement le nombre.'
+      case 'fraction': return 'Numérateur en haut, dénominateur en bas. Tu peux aussi taper « 1/3 ».'
+      case 'expression': return 'Touche les signes du clavier ci-dessous. Pas de signe × devant une parenthèse : 3(x\u00a0+\u00a01).'
+      case 'pythagore': return 'Touche les longueurs. Commence par le plus grand côté.'
+      case 'rapport': return 'Touche les longueurs : celle du haut, puis celle du bas.'
+      default: return 'Touche les étiquettes dans l\'ordre.'
+    }
+  }
+  // « OK » sur un nombre illisible : on explique au lieu d'accepter.
+  function messageNombre(p, t, v) {
+    var s = String(v || '').trim()
+    var m = /^([=≈])/.exec(s)
+    if (m) return 'Écris seulement le nombre, sans « ' + m[1] + ' ».'
+    if (/^[-−+]?\d[\d\s.,/]*\s*[A-Za-zµ€%°²³]+[²³]?\.?$/.test(s)) {
+      var u = uniteApres(p, t.n)
+      return u ? 'Écris seulement le nombre : « ' + u + ' » est déjà écrit après le trou.' : 'Écris seulement le nombre, sans unité.'
+    }
+    return 'Ce nombre n\'est pas reconnu : écris par exemple 12,5' + (/fraction/i.test(t.titre) ? ' ou 3/4' : '') + '.'
+  }
+
   // ── Panneaux de saisie ─────────────────────────────────────────
   function brouillon(p, t) {
     if (S.brouillon && S.brouillon.partie === p.id && S.brouillon.n === t.n) return S.brouillon
@@ -236,7 +293,7 @@
   }
   function arg(p, t) { return "'" + p.id + "'," + t.n }
   function panneau(p, t) {
-    var a = arg(p, t), titre = '<div class="p2-panneau-titre">' + NUM[t.n - 1] + ' ' + txt(t.titre) + '</div>'
+    var a = arg(p, t), titre = '<div class="p2-panneau-titre">' + NUM[t.n - 1] + ' ' + txt(titreCourt(t)) + '</div><div class="p2-panneau-aide">' + txt(aide(p, t)) + '</div>'
     var v = S.vals[p.id][t.n]
     var h = '<div class="p2-panneau" id="p2-panneau">' + titre
     switch (t.saisie.type) {
@@ -256,25 +313,33 @@
         h += '<input id="p2-champ" class="p2-champ" inputmode="decimal" autocomplete="off" value="' + esc(String(b.v).replace(/-/g, '−')) + '" oninput="ExamenP2.taper(this.value)" onkeydown="if(event.key===\'Enter\'){ExamenP2.valider(' + a + ')}">'
         if (/fraction/i.test(t.titre)) h += bouton('ajouter(' + a + ",'/')", '/', 'p2-touche', 'Barre de fraction')
         h += bouton('valider(' + a + ')', 'OK', 'p2-ok') + '</div>'
-        if (b.v && !nombreLisible(b.v)) h += '<div class="p2-non-reconnu">Réponse non reconnue : écris un nombre (virgule pour les décimaux).</div>'
+        if (S.erreur) h += '<div class="p2-non-reconnu">' + txt(S.erreur) + '</div>'
         break
       }
       case 'fraction': {
         var f = brouillon(p, t)
-        h += '<div class="p2-ligne-saisie">'
+        // Fraction comme sur papier (maquette V_Fraction) : deux petites cases,
+        // la barre à leur largeur ; « 1/3 » tapé en haut se range tout seul.
+        h += '<div class="p2-ligne-saisie p2-fraction-ligne">'
         if (t.saisie.signe) h += bouton('signe(' + a + ')', '±', 'p2-touche', 'Changer le signe')
-        h += '<div class="p2-fraction-saisie"><input id="p2-champ" class="p2-champ" inputmode="numeric" autocomplete="off" aria-label="Numérateur" value="' + esc(String(f.v.num).replace(/-/g, '−')) + '" oninput="ExamenP2.taperFraction(\'num\',this.value)">' +
-          '<div class="p2-barre"></div><input class="p2-champ" inputmode="numeric" autocomplete="off" aria-label="Dénominateur" value="' + esc(f.v.den) + '" oninput="ExamenP2.taperFraction(\'den\',this.value)" onkeydown="if(event.key===\'Enter\'){ExamenP2.valider(' + a + ')}"></div>'
+        h += '<div class="p2-fraction-saisie"><input id="p2-champ-num" class="p2-champ p2-champ-frac" inputmode="text" autocomplete="off" aria-label="Numérateur" value="' + esc(String(f.v.num).replace(/-/g, '−')) + '" oninput="ExamenP2.taperFraction(\'num\',this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();ExamenP2.focusDen()}">' +
+          '<div class="p2-barre"></div><input id="p2-champ-den" class="p2-champ p2-champ-frac" inputmode="numeric" autocomplete="off" aria-label="Dénominateur" value="' + esc(f.v.den) + '" oninput="ExamenP2.taperFraction(\'den\',this.value)" onkeydown="if(event.key===\'Enter\'){ExamenP2.valider(' + a + ')}"></div>'
+        h += '<div class="p2-fraction-mots"><span>numérateur</span><span>dénominateur</span></div>'
         h += bouton('valider(' + a + ')', 'OK', 'p2-ok') + '</div>'
+        if (S.erreur) h += '<div class="p2-non-reconnu">' + txt(S.erreur) + '</div>'
         break
       }
       case 'expression': {
         var e = String(v || '')
         h += '<div class="p2-expr">' + (e ? exprHtml(e) : '<span class="p2-gris">…</span>') + '</div>'
         if (e && !expressionLisible(e)) h += '<div class="p2-non-reconnu">Réponse non reconnue : vérifie ce que tu as tapé.</div>'
-        var touches = ['x'].concat(t.saisie.exposant ? ['²'] : []).concat(['⌫', '7', '8', '9', '(', ')', '4', '5', '6', '+', '−', '1', '2', '3', '0', ','])
+        // Rangées fixes (maquette R_Expression) : x ² ⌫ / 7 8 9 ( ) / 4 5 6 + − / 1 2 3 0 ,
+        var r1 = ['x'].concat(t.saisie.exposant ? ['²'] : []).concat(['⌫'])
+        while (r1.length < 5) r1.push(null)
+        var touches = r1.concat(['7', '8', '9', '(', ')', '4', '5', '6', '+', '−', '1', '2', '3', '0', ','])
         h += '<div class="p2-clavier">'
         touches.forEach(function (k) {
+          if (k === null) { h += '<span></span>'; return }
           var cls = 'p2-touche' + (k === 'x' ? ' p2-x' : '') + (k === '⌫' ? ' p2-efface' : '')
           h += bouton(k === '⌫' ? 'effacer(' + a + ')' : 'ajouter(' + a + ",'" + k + "')", k === '²' ? '□²' : k, cls, k === '⌫' ? 'Effacer le dernier signe' : (k === '²' ? 'Au carré' : null))
         })
@@ -285,7 +350,8 @@
         var c = brouillon(p, t), cases
         if (t.saisie.type === 'pythagore') {
           cases = [c.v.hyp, c.v.cotes[0], c.v.cotes[1]]
-          h += '<div class="p2-construit">' + caseSeg(a, 0, cases[0], c.case) + '² = ' + caseSeg(a, 1, cases[1], c.case) + '² + ' + caseSeg(a, 2, cases[2], c.case) + '²</div>'
+          var ex = '<span class="p2-exp">²</span>'
+          h += '<div class="p2-construit">' + caseSeg(a, 0, cases[0], c.case) + ex + '<span class="p2-op">=</span>' + caseSeg(a, 1, cases[1], c.case) + ex + '<span class="p2-op">+</span>' + caseSeg(a, 2, cases[2], c.case) + ex + '</div>'
         } else {
           cases = [c.v.num, c.v.den]
           h += '<div class="p2-construit p2-construit-frac"><div class="p2-frac-col">' + caseSeg(a, 0, cases[0], c.case) + '<div class="p2-barre"></div>' + caseSeg(a, 1, cases[1], c.case) + '</div></div>'
@@ -319,15 +385,15 @@
   function etiquetteTrou(p, t) {
     var v = S.vals[p.id][t.n], ouvert = S.ouvert && S.ouvert.partie === p.id && S.ouvert.n === t.n
     var plein = rempli(t, v)
-    var cls = 'p2-trou' + (ouvert ? ' p2-trou-ouvert' : (plein ? ' p2-trou-plein' : ' p2-trou-vide')) + (plein && !lisible(t, v) ? ' p2-trou-illisible' : '')
-    var contenu = plein ? (t.saisie.type === 'expression' ? exprHtml(v) : txt(affiche(t, v))) : (ouvert ? '?' : '…')
+    var cls = 'p2-trou' + (ouvert ? ' p2-trou-ouvert' : (plein ? ' p2-trou-plein' : ' p2-trou-vide')) + (plein && !ouvert && !lisible(t, v) ? ' p2-trou-illisible' : '')
+    var contenu = plein && !ouvert ? (t.saisie.type === 'expression' ? exprHtml(v) : txt(affiche(t, v))) : '<span class="p2-mot">' + esc(mot(t)) + '</span>'
     return '<button type="button" id="p2-trou-' + p.id + '-' + t.n + '" class="' + cls + '" onclick="ExamenP2.ouvrir(' + arg(p, t) + ')" aria-label="Trou ' + t.n + (plein ? ', réponse ' + txt(affiche(t, v)) : ', vide') + '">' + NUM[t.n - 1] + ' ' + contenu + '</button>'
   }
   function htmlPartie(p) {
     var h = '<div class="card p2-partie" id="p2-partie-' + esc(p.id) + '">'
-    h += '<p class="p2-consigne">' + txt(p.consigne) + '</p>'
+    h += htmlConsigne(p.consigne)
     if (p.blocs_html) h += '<div class="p2-blocs">' + angles(p.blocs_html) + '</div>'
-    if (p.consigne2) h += '<p class="p2-consigne">' + txt(p.consigne2) + '</p>'
+    if (p.consigne2) h += htmlConsigne(p.consigne2)
     h += '<div class="p2-redaction">'
     var vus = {}
     p.lignes.forEach(function (ligne) {
@@ -356,6 +422,12 @@
     } else h += '<p class="p2-petit p2-attente">Ta rédaction, à relire, s\'affichera ici quand tous les trous seront remplis.</p>'
     return h + '</div>'
   }
+  // Consigne longue (G4 Q4a) : le contexte en texte normal, la question, en
+  // gras, sur sa propre ligne (paragraphes séparés par une ligne vide en base).
+  function htmlConsigne(c) {
+    var ps = String(c || '').split(/\n\s*\n/).map(function (x) { return x.trim() }).filter(Boolean)
+    return ps.map(function (x, i) { return '<p class="' + (i < ps.length - 1 ? 'p2-contexte' : 'p2-consigne') + '">' + txt(x) + '</p>' }).join('')
+  }
   function redaction(p, valsAutres) {
     var vals = valsAutres || S.vals[p.id]
     return p.lignes.map(function (ligne) {
@@ -370,8 +442,6 @@
   function htmlExercice() {
     var h = '<div class="card p2-enonce"><div class="p2-entete"><span class="p2-titre">Exercice</span><span class="p2-petit">' + S.exo.parties.length + ' question' + (S.exo.parties.length > 1 ? 's' : '') + '</span></div>'
     h += '<div class="p2-enonce-html">' + angles(S.exo.enonce_html) + '</div></div>'
-    h += '<div class="p2-aide">' + (S.aide.ferme ? bouton('aide(true)', 'Comment répondre ?', 'p2-lien') :
-      '<div class="p2-aide-boite"><strong>Comment répondre</strong><div>· Le trou ouvert est entouré en orange.</div><div>· Touche un choix, ou écris ta réponse puis touche OK.</div><div>· Le trou suivant s\'ouvre tout seul. Pour changer une réponse, touche le trou rempli.</div><div>· Pour une expression, il n\'y a pas de signe «\u00a0fois\u00a0» : 3(x\u00a0+\u00a01) s\'écrit 3 puis la parenthèse.</div>' + bouton('aide(false)', 'Compris', 'p2-compris') + '</div>') + '</div>'
     S.exo.parties.forEach(function (p) { h += htmlPartie(p) })
     return h
   }
@@ -380,7 +450,8 @@
   function rafraichir(focus) {
     if (opts.rendu) opts.rendu()
     if (focus) {
-      var c = typeof document !== 'undefined' && document.getElementById('p2-champ')
+      var c = typeof document !== 'undefined' && (document.getElementById(S.focusDen ? 'p2-champ-den' : 'p2-champ') || document.getElementById('p2-champ-num'))
+      S.focusDen = false
       if (c) { c.focus(); try { c.setSelectionRange(c.value.length, c.value.length) } catch (e) {} }
     }
   }
@@ -389,14 +460,26 @@
   function poser(pid, n, v) { S.vals[pid][n] = v; change() }
   function suivant(pid, n) {
     S.brouillon = null
+    S.erreur = null
     S.ouvert = premierVide({ partie: pid, n: n })
     rafraichir(true)
   }
   var API = {
-    ouvrir: function (pid, n) { if (!peut()) return; S.brouillon = null; S.ouvert = { partie: pid, n: n }; rafraichir(true) },
+    ouvrir: function (pid, n) { if (!peut()) return; S.brouillon = null; S.erreur = null; S.ouvert = { partie: pid, n: n }; rafraichir(true) },
     choisir: function (pid, n, id) { if (!peut()) return; poser(pid, n, id); suivant(pid, n) },
     taper: function (v) { if (S.brouillon) S.brouillon.v = v },
-    taperFraction: function (k, v) { if (S.brouillon) S.brouillon.v[k] = v },
+    taperFraction: function (k, v) {
+      if (!S.brouillon) return
+      var m = k === 'num' && /^([^/]*)\/(.*)$/.exec(v)
+      if (m) {
+        // « 1/3 » tapé en haut : 1 en haut, 3 en bas, le curseur passe en bas.
+        S.brouillon.v.num = m[1].trim()
+        if (m[2].trim()) S.brouillon.v.den = m[2].trim()
+        S.erreur = null; S.focusDen = true; rafraichir(true); return
+      }
+      S.brouillon.v[k] = v
+    },
+    focusDen: function () { S.focusDen = true; rafraichir(true) },
     signe: function (pid, n) {
       var t = trou(pid, n), b = brouillon(partie(pid), t)
       if (t.saisie.type === 'fraction') b.v.num = /^[-−]/.test(b.v.num) ? b.v.num.replace(/^[-−]/, '') : '−' + b.v.num
@@ -431,14 +514,45 @@
     valider: function (pid, n) {
       if (!peut()) return
       var t = trou(pid, n), b = S.brouillon
-      if (t.saisie.type === 'nombre' && b) { var v = String(b.v || '').trim().replace(/−/g, '-'); if (!v) return; poser(pid, n, v) }
-      else if (t.saisie.type === 'fraction' && b) {
-        if (!String(b.v.num).trim() || !String(b.v.den).trim()) return
-        poser(pid, n, { num: String(b.v.num).trim().replace(/−/g, '-'), den: String(b.v.den).trim() })
+      if (t.saisie.type === 'nombre' && b) {
+        var v = String(b.v || '').trim().replace(/−/g, '-')
+        if (!v) return
+        // Réponse illisible : OK refuse et explique, l'élève reste sur le trou.
+        if (!nombreLisible(v)) { S.erreur = messageNombre(partie(pid), t, b.v); rafraichir(true); return }
+        poser(pid, n, v)
+      } else if (t.saisie.type === 'fraction' && b) {
+        var num = String(b.v.num).trim(), den = String(b.v.den).trim()
+        if (!num && !den) return
+        if (!den) { S.erreur = 'Écris aussi le dénominateur.'; S.focusDen = true; rafraichir(true); return }
+        if (!num) { S.erreur = 'Écris aussi le numérateur.'; rafraichir(true); return }
+        var fv = { num: num.replace(/−/g, '-'), den: den }
+        if (!lisible(t, fv)) { S.erreur = 'Écris des nombres entiers, sans virgule : numérateur en haut, dénominateur (pas 0) en bas.'; rafraichir(true); return }
+        poser(pid, n, fv)
       } else if (!rempli(t, S.vals[pid][n])) return
       suivant(pid, n)
     },
-    aide: function (ouvrir) { S.aide.ferme = !ouvrir; rafraichir() }
+    // Clavier physique (ordinateur) pour une expression ouverte.
+    touche: function (ev) {
+      if (!S || !S.ouvert || !peut()) return false
+      var t = trou(S.ouvert.partie, S.ouvert.n)
+      if (!t || t.saisie.type !== 'expression') return false
+      var k = ev.key, pid = S.ouvert.partie, n = S.ouvert.n
+      if (k === 'Enter') { API.valider(pid, n); return true }
+      if (k === 'Backspace') { API.effacer(pid, n); return true }
+      if (k === '^') { S.chapeau = true; return true }
+      if (k === '²' || (S.chapeau && k === '2')) { S.chapeau = false; if (t.saisie.exposant) API.ajouter(pid, n, '²'); return true }
+      S.chapeau = false
+      var c = k === 'X' ? 'x' : (k === '-' ? '−' : (k === '.' ? ',' : k))
+      if (/^[x0-9+−(),]$/.test(c)) { API.ajouter(pid, n, c); return true }
+      return false
+    }
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('keydown', function (ev) {
+      var cible = ev.target && ev.target.tagName
+      if (cible === 'INPUT' || cible === 'TEXTAREA' || cible === 'SELECT' || ev.ctrlKey || ev.metaKey || ev.altKey) return
+      if (API.touche(ev)) ev.preventDefault()
+    })
   }
 
   function liste() {
@@ -473,8 +587,8 @@
   }
   function detail(p) {
     if (p.points === 1) return 'tout est juste'
-    if (p.bareme === 'mixte') return 'raisonnement ' + (p.raisonnement ? '✓' : '✗') + ' · résultat ' + (p.resultat ? '✓' : '✗')
-    return p.bareme === 'demonstration' ? 'raisonnement ✗' : 'résultat ✗'
+    if (p.bareme === 'mixte') return 'raisonnement ' + (p.raisonnement ? '✓' : '✕') + ' · résultat ' + (p.resultat ? '✓' : '✕')
+    return p.bareme === 'demonstration' ? 'raisonnement ✕' : 'résultat ✕'
   }
   function classe(p) { return p.points === 1 ? 'ok' : (p.points > 0 ? 'mi' : 'ko') }
   function htmlResultat(r) {
@@ -482,9 +596,9 @@
     var h = ''
     if (r.horsDelai) h += '<div class="p2-info">Le temps maximal d\'une heure était passé : seules tes réponses déjà enregistrées ont été corrigées.</div>'
     h += c.reussi
-      ? '<div class="p2-repere p2-repere-ok"><div class="p2-repere-titre">✅ Exercice réussi !</div><div>' + points(c.points) + ' / ' + c.max + ' points : l\'objectif était d\'au moins ' + points(objectif(c.max)) + '.</div></div>'
-      : '<div class="p2-repere p2-repere-ko"><div class="p2-repere-titre">💪 Score insuffisant cette fois.</div><div>Objectif : au moins ' + points(objectif(c.max)) + ' points sur ' + c.max + '.</div></div>'
-    h += '<div class="card p2-score"><div class="p2-petit">Exercice</div><div class="p2-score-grand">' + points(c.points) + ' / ' + c.max + '</div><div class="p2-score-sous">points</div><div class="p2-petit">Durée : ' + duree(r.tempsSecondes, r.dureeConseillee || 2100) + '</div></div>'
+      ? '<div class="p2-repere p2-repere-ok"><div class="p2-repere-titre">✅ Exercice réussi !</div><div>' + virgule(c.points) + ' / ' + c.max + ' points : l\'objectif était d\'au moins ' + virgule(objectif(c.max)) + '.</div></div>'
+      : '<div class="p2-repere p2-repere-ko"><div class="p2-repere-titre">💪 Score insuffisant cette fois.</div><div>Objectif : au moins ' + virgule(objectif(c.max)) + ' points sur ' + c.max + '.</div></div>'
+    h += '<div class="card p2-score"><div class="p2-petit">Exercice</div><div class="p2-score-grand">' + virgule(c.points) + ' / ' + c.max + '</div><div class="p2-score-sous">points</div><div class="p2-petit">Durée : ' + duree(r.tempsSecondes, r.dureeConseillee || 2100) + '</div></div>'
     h += '<div class="card"><div class="p2-titre-bloc">Question par question</div><div class="p2-petit" style="margin-bottom:10px">Touche une question pour voir sa correction.</div><div class="p2-lignes-resultat">'
     c.parties.forEach(function (p) {
       h += '<button type="button" class="p2-ligne-resultat p2-r-' + classe(p) + '" onclick="ExamenP2.voirCorrection(\'' + p.id + '\')"><span class="p2-col"><strong>Q' + esc(p.id) + ' · ' + esc(p.notion) + '</strong><span>' + detail(p) + '</span></span><span class="p2-pts">' + points(p.points) + ' pt ›</span></button>'
@@ -504,7 +618,7 @@
     var t = p.points === 1 ? '1 point' : (p.points > 0 ? '½ point' : '0 point')
     return '<span class="p2-badge p2-badge-' + classe(p) + '">' + t + '</span>'
   }
-  function puce(ok, texte) { return '<span class="p2-puce ' + (ok ? 'p2-puce-ok' : 'p2-puce-ko') + '">' + (ok ? '✓ ' : '✗ ') + texte + '</span>' }
+  function puce(ok, texte) { return '<span class="p2-puce ' + (ok ? 'p2-puce-ok' : 'p2-puce-ko') + '">' + (ok ? '✓ ' : '✕ ') + texte + '</span>' }
   function htmlCorrection() {
     var c = S.correction, h = '<div style="margin-bottom:1rem">' + bouton('retourResultat()', '← Retour au résultat', 'btn') + '</div>'
     c.parties.forEach(function (pc) {
@@ -570,7 +684,7 @@
   // Ces deux actions sont menées par la page (partie2.html).
   API.voirCorrection = function (pid) { if (opts.voirCorrection) opts.voirCorrection(pid) }
   API.retourResultat = function () { if (opts.retourResultat) opts.retourResultat() }
-  API._lecture = { nombreLisible: nombreLisible, expressionLisible: expressionLisible, etiquettesLisibles: etiquettesLisibles, segments: segments, angles: angles }
+  API._lecture = { nombreLisible: nombreLisible, expressionLisible: expressionLisible, etiquettesLisibles: etiquettesLisibles, segments: segments, angles: angles, mot: mot, titreCourt: titreCourt, uniteApres: uniteApres, messageNombre: messageNombre }
 
   if (typeof window !== 'undefined') window.ExamenP2 = API
   if (typeof module !== 'undefined' && module.exports) module.exports = API
