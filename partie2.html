@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Examen blanc type Brevet — Partie 2 · Un exercice — Academika</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/js/exposants.js?v=1"></script>
+<script src="/js/explication.js?v=1"></script>
+<script src="/js/examen-partie2.js?v=1"></script>
+<link rel="stylesheet" href="/css/explication.css?v=1">
+<link rel="stylesheet" href="/css/examen-partie2.css?v=1">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f0; min-height: 100vh; color: #1a1a1a; }
+.container { max-width: 680px; margin: 0 auto; padding: 1rem; }
+nav { display: flex; justify-content: space-between; align-items: center; padding: 1rem 0; border-bottom: 1px solid #e8e8e4; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 8px; }
+.nav-left { font-size: 18px; font-weight: 600; }
+.nav-right { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.card { background: white; border-radius: 12px; border: 1px solid #e8e8e4; padding: 1.1rem; margin-bottom: 1rem; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 16px; border-radius: 8px; border: 1px solid #d0d0c8; background: white; color: #1a1a1a; font-family: inherit; font-size: 13px; font-weight: 500; cursor: pointer; text-decoration: none; }
+.btn-primary { background: #1a1a1a; color: white; border-color: #1a1a1a; }
+.btn-full { width: 100%; }
+.loader { text-align: center; padding: 3rem; color: #666; font-size: 14px; }
+.chrono { display: none; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 8px; background: #1a1a1a; border: 1px solid #1a1a1a; color: #fff; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.explication { margin-top: 10px; padding: 12px 14px; background: #f5f5f0; border-radius: 8px; font-size: 14px; color: #555; border-left: 3px solid #3730a3; line-height: 1.55; }
+.sticky-btn { position: sticky; bottom: 0; padding: 1.25rem 0 1rem; background: linear-gradient(rgba(245,245,240,0), #f5f5f0 45%); }
+.alerte-temps { position: fixed; top: 50%; left: 50%; z-index: 1100; width: min(320px, calc(100% - 48px)); padding: 20px 18px 14px; border-radius: 16px; background: #ea580c; color: #fff; text-align: center; box-shadow: 0 10px 32px rgba(0,0,0,0.28); opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(0.94); transition: opacity 0.2s ease, transform 0.2s ease; cursor: pointer; }
+.alerte-temps.show { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
+.alerte-temps-titre { font-size: 20px; font-weight: 700; line-height: 1.3; }
+.alerte-temps-texte { font-size: 15px; font-weight: 500; margin-top: 6px; line-height: 1.4; }
+.alerte-temps-fermer { font-size: 12px; opacity: 0.8; margin-top: 12px; }
+h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div class="container">
+<nav>
+  <div class="nav-left">∑ ACADEMIKA</div>
+  <div class="nav-right">
+    <span class="chrono" id="chrono"></span>
+    <button class="btn" onclick="retourAccueil()">← Accueil</button>
+  </div>
+</nav>
+<div id="main-area"><div class="loader">⏳ Chargement…</div></div>
+</div>
+<div class="alerte-temps" id="alerte-temps" role="alert" onclick="fermerAlerteTemps()"></div>
+<div id="voile"></div>
+<script>
+// partie2.html — Examen blanc type Brevet, Partie 2, « Un exercice »
+// (epreuve 'partie2_exo', api/examen.js). Décisions de CM du 23/12/2026 :
+// 35 minutes conseillées SANS rendu automatique (le chrono affiche ensuite
+// « Temps dépassé : +N min »), plafond d'une heure fixé par le serveur
+// (heure_fin) ; résultat en points (« 2,5 / 4 points »), repère « réussi » à
+// 70 % des points, jamais de note. Réservé au compte prof tant que les 28
+// exercices ne sont pas activés (le serveur refuse les élèves : 403
+// reserve_prof). Saisie et écrans : js/examen-partie2.js.
+const SUPABASE_URL = 'https://vkkgadwqumqqwpaayjac.supabase.co'
+const SUPABASE_KEY = 'sb_publishable_3nwxCHSPliLzSB6B7BZYhw__sp7ToXI'
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+const CODES = ['G1','G2','G3','G4','G5','G6','G7','G8','C1','C2','C3','C4','C5','F1','F2','F3','F4','F5','S1','S2','S3','S4','P1','P2','P3','V1','V2','V3']
+let user=null, prenom='', accessToken=null, estProf=false
+let tentativeId=null, exercice=null, enCours=false, rendu=false
+let debutMs=null, finMs=null, conseilS=2100, decalage=0, minuteur=null, minuteurSauvegarde=null
+let alertes={}, correction=null, tempsSecondes=0, horsDelai=false
+
+function maintenant(){return Date.now()+decalage}
+function main(html){document.getElementById('main-area').innerHTML=html}
+
+async function appelApi(corps){
+  const faire=function(){return fetch('/api/examen',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({},corps,{access_token:accessToken}))})}
+  let res=await faire()
+  if(res.status===401){
+    try{const {data,error}=await sb.auth.refreshSession();if(!error&&data&&data.session){accessToken=data.session.access_token;res=await faire()}}catch(e){console.log('[auth] refreshSession a échoué :',e.message)}
+  }
+  return res
+}
+
+async function init(){
+  const {data}=await sb.auth.getSession()
+  if(!data.session){window.location.href='index.html';return}
+  user=data.session.user
+  accessToken=data.session.access_token
+  sb.auth.onAuthStateChange(function(ev,session){if(session&&session.access_token)accessToken=session.access_token})
+  estProf=user.app_metadata&&user.app_metadata.role==='prof'
+  prenom=(user.user_metadata&&user.user_metadata.prenom)||''
+  ExamenP2Options()
+  await tenterReprise()
+}
+
+function ExamenP2Options(){
+  window.__p2opts={
+    onChange:function(){clearTimeout(minuteurSauvegarde);minuteurSauvegarde=setTimeout(sauvegarder,700)},
+    peutModifier:function(){return enCours&&!(finMs&&maintenant()>=finMs)},
+    rendu:afficherExercice,
+    voirCorrection:voirCorrection,
+    retourResultat:afficherResultat
+  }
+}
+
+async function tenterReprise(){
+  try{
+    const res=await appelApi({action:'reprise'})
+    const d=await res.json()
+    if(!d.success||!d.encours){afficherIntro();return}
+    if(d.epreuve!=='partie2_exo'){
+      main('<div class="card"><h1>Un examen est déjà en cours</h1><p class="p2-petit" style="margin:8px 0 16px">Tu as commencé un examen blanc type Brevet. Termine-le d\'abord, ou il sera remplacé si tu commences cet exercice.</p><div class="p2-boutons"><a class="btn btn-primary btn-full p2-gros" href="examen.html">Reprendre l\'examen en cours</a><button class="btn btn-full p2-gros" onclick="afficherIntro()">Voir l\'exercice de la Partie 2</button></div></div>')
+      return
+    }
+    exercice=d.exercice;tentativeId=d.tentative_id
+    ExamenP2.init(exercice,d.reponses,window.__p2opts)
+    if(d.soumisAuto){correction=d.correction;tempsSecondes=d.temps_secondes||0;horsDelai=true;rendu=true;afficherResultat();return}
+    lancer(d)
+  }catch(e){main('<div class="loader">❌ '+e.message+'</div>')}
+}
+
+function afficherIntro(){
+  let prof=''
+  if(estProf){
+    prof='<div class="p2-prof"><div style="font-size:12px;font-weight:700;color:#6b6558;margin-bottom:6px">COMPTE PROF SEULEMENT (tests)</div><label for="choix-code" style="display:block;font-size:13px;color:#444;margin-bottom:6px">Exercice à lancer</label><select id="choix-code"><option value="">Au hasard</option>'+CODES.map(function(c){return '<option value="'+c+'">'+c+'</option>'}).join('')+'</select><div class="p2-petit" style="margin-top:6px">Les élèves ne voient pas ce cadre.</div></div>'
+  }
+  main('<h1>Examen blanc type Brevet</h1><p style="font-size:15px;color:#444;margin-bottom:16px">Partie 2 · Un exercice</p>'+
+    '<div class="p2-chiffres"><div class="p2-chiffre"><strong>1</strong><span>exercice</span></div><div class="p2-chiffre"><strong>35 min</strong><span>conseillées</span></div><div class="p2-chiffre"><strong>✓</strong><span>calculatrice</span></div></div>'+
+    '<div class="card"><div class="p2-titre" style="margin-bottom:8px">Comment ça se passe</div><div class="p2-liste">'+
+    '<div>· Un exercice de la Partie 2 du Brevet, tiré au hasard parmi ceux que tu n\'as pas encore faits.</div>'+
+    '<div>· Le chrono compte 35 minutes, le temps conseillé pour un exercice. S\'il arrive à zéro, tu peux finir : il affiche le temps en plus.</div>'+
+    '<div>· Tu complètes les rédactions à trous et tu écris les résultats. Garde une feuille de brouillon et ta calculatrice.</div>'+
+    '<div>· Tes réponses sont enregistrées au fur et à mesure : tu peux fermer l\'appli et reprendre.</div>'+
+    '<div>· Quand tu as fini, tu rends ton exercice : résultat et correction tout de suite.</div></div></div>'+
+    '<div class="card"><div class="p2-titre-petit" style="margin-bottom:6px">Comment c\'est compté</div><div style="font-size:14px;line-height:1.5;color:#333">Chaque question vaut 1 point : ½ point pour le raisonnement, ½ point pour le résultat. Objectif : au moins 70 % des points, comme pour la Partie 1 et le quiz.</div></div>'+
+    '<button class="btn btn-primary btn-full p2-gros" style="font-size:16px" onclick="demarrer()">Commencer · le chrono démarre</button>'+
+    '<p class="p2-petit" style="text-align:center;margin-top:8px">Le jour du Brevet, la Partie 2 compte 3 exercices en 1 h 40.</p>'+prof)
+}
+
+async function demarrer(){
+  const sel=document.getElementById('choix-code')
+  const code=sel&&sel.value?sel.value:undefined
+  main('<div class="loader">⏳ Préparation de ton exercice…</div>')
+  try{
+    const res=await appelApi({action:'demarrer',epreuve:'partie2_exo',code:code})
+    const d=await res.json()
+    if(res.status===403&&d.code==='reserve_prof'){main('<div class="card"><h1>Bientôt disponible</h1><p class="p2-petit" style="margin-top:8px">La Partie 2 de l\'examen blanc type Brevet arrive bientôt.</p></div>');return}
+    if(res.status===403&&d.code==='offre_requise'){main('<div class="card"><h1>Examen blanc type Brevet</h1><p class="p2-petit" style="margin-top:8px">'+d.error+'</p></div>');return}
+    if(!d.success)throw new Error(d.error||'Démarrage impossible')
+    exercice=d.exercice;tentativeId=d.tentative_id;rendu=false;correction=null;horsDelai=false
+    ExamenP2.init(exercice,[],window.__p2opts)
+    lancer(d)
+  }catch(e){main('<div class="loader">❌ '+e.message+'</div>')}
+}
+
+function lancer(d){
+  decalage=Number.isFinite(d.maintenant_serveur)?d.maintenant_serveur-Date.now():0
+  debutMs=new Date(d.heure_debut).getTime();finMs=new Date(d.heure_fin).getTime()
+  conseilS=d.duree_conseillee_s||2100
+  enCours=true;alertes={}
+  const restant=debutMs+conseilS*1000-maintenant()
+  if(restant<=300000)alertes.c5=true
+  if(restant<=60000)alertes.c1=true
+  if(restant<=0)alertes.c0=true
+  document.getElementById('chrono').style.display='inline-flex'
+  clearInterval(minuteur);minuteur=setInterval(tic,500);tic()
+  afficherExercice()
+}
+
+function tic(){
+  const ch=document.getElementById('chrono')
+  const reste=debutMs+conseilS*1000-maintenant()
+  if(reste>0){
+    ch.classList.remove('p2-depasse')
+    const m=Math.floor(reste/60000),s=Math.floor((reste%60000)/1000)
+    ch.textContent='⏱ '+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')
+  }else{
+    ch.classList.add('p2-depasse')
+    ch.textContent='⏱ Temps dépassé : +'+Math.max(1,Math.ceil(-reste/60000))+' min'
+  }
+  if(reste<=300000&&!alertes.c5){alertes.c5=true;alerteTemps('Plus que 5 minutes conseillées','Tu peux continuer après, le chrono affichera le temps en plus.')}
+  if(reste<=60000&&!alertes.c1){alertes.c1=true;alerteTemps('Dernière minute conseillée','Après, tu peux finir : rien n\'est rendu tout seul.')}
+  if(reste<=0&&!alertes.c0){alertes.c0=true;alerteTemps('Les 35 minutes conseillées sont passées','Tu peux finir ton exercice.')}
+  if(finMs&&maintenant()>=finMs&&enCours){enCours=false;clearInterval(minuteur);alerteTemps('Une heure est passée','Ton exercice est rendu avec tes réponses enregistrées.');rendre(true)}
+}
+
+function afficherExercice(){
+  if(rendu)return
+  const y=window.scrollY
+  let h=ExamenP2.htmlExercice()
+  if(enCours)h+='<div class="sticky-btn"><button class="btn btn-primary btn-full p2-gros" onclick="confirmerRendre()">Rendre mon exercice</button></div>'
+  main(h)
+  window.scrollTo(0,y)
+}
+
+async function sauvegarder(){
+  if(!tentativeId||rendu)return
+  try{
+    const res=await appelApi({action:'progression',tentative_id:tentativeId,reponses:ExamenP2.liste()})
+    if(!res.ok){const d=await res.json().catch(function(){return{}});if(d.code==='echeance_depassee'){enCours=false;rendre(true)}}
+  }catch(e){console.log('[progression] échec :',e.message)}
+}
+// Fermeture de l'onglet : la dernière frappe n'attend pas les 700 ms.
+window.addEventListener('pagehide',function(){
+  if(!tentativeId||rendu||!enCours)return
+  clearTimeout(minuteurSauvegarde)
+  try{fetch('/api/examen',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,body:JSON.stringify({action:'progression',tentative_id:tentativeId,reponses:ExamenP2.liste(),access_token:accessToken})})}catch(e){}
+})
+
+function confirmerRendre(){
+  const vides=ExamenP2.incomplets(),illisibles=ExamenP2.nonReconnus()
+  const NUM='①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
+  let h='<div class="p2-voile" onclick="if(event.target===this)fermerVoile()"><div class="p2-boite" role="dialog" aria-modal="true"><div class="p2-boite-titre">Rendre ton exercice ?</div><p class="p2-petit" style="margin-bottom:12px">Après, tu ne pourras plus modifier tes réponses.</p>'
+  function liste(titre,l,mot){
+    if(!l.length)return ''
+    const parPartie={};l.forEach(function(x){(parPartie[x.partie]=parPartie[x.partie]||[]).push(x.n)})
+    let s='<div style="font-size:13px;font-weight:700;color:#9a3412">'+titre+'</div><div class="p2-etiquettes">'
+    Object.keys(parPartie).forEach(function(pid){
+      const ns=parPartie[pid]
+      s+='<button type="button" class="p2-etiquette" onclick="allerAuTrou(\''+pid+'\','+ns[0]+')">Q'+pid+' · '+(ns.length>1?'trous ':'trou ')+ns.map(function(n){return NUM[n-1]}).join(' ')+' '+mot+' ›</button>'
+    })
+    return s+'</div>'
+  }
+  h+=liste(vides.length>1?vides.length+' trous vides':'1 trou vide',vides,vides.length>1?'vides':'vide')
+  h+=liste('Réponse non reconnue',illisibles,'à vérifier')
+  if(vides.length||illisibles.length)h+='<p class="p2-petit" style="margin-bottom:16px">Un trou vide est compté faux. Touche une étiquette pour y aller.</p>'
+  h+='<div class="p2-boutons" style="margin:0"><button class="btn btn-primary btn-full p2-gros" onclick="fermerVoile()">Continuer l\'exercice</button><button class="btn btn-full p2-gros" onclick="fermerVoile();rendre(false)">'+(vides.length||illisibles.length?'Rendre mon exercice quand même':'Rendre mon exercice')+'</button></div></div></div>'
+  document.getElementById('voile').innerHTML=h
+}
+function fermerVoile(){document.getElementById('voile').innerHTML=''}
+function allerAuTrou(pid,n){
+  fermerVoile()
+  ExamenP2.ouvrir(pid,n)
+  const el=document.getElementById('p2-trou-'+pid+'-'+n)
+  if(el)el.scrollIntoView({behavior:'smooth',block:'center'})
+}
+
+async function rendre(auto){
+  if(rendu)return
+  clearTimeout(minuteurSauvegarde);clearInterval(minuteur);enCours=false
+  document.getElementById('chrono').style.display='none'
+  main('<div class="loader">⏳ Correction en cours…</div>')
+  try{
+    const res=await appelApi({action:'enregistrer',epreuve:'partie2_exo',tentative_id:tentativeId,reponses:ExamenP2.liste(),email:user.email,prenom:prenom,client_key:crypto.randomUUID()})
+    const d=await res.json()
+    if(res.status===409&&d.code==='tentative_introuvable'){main('<div class="card"><h1>Exercice déjà rendu</h1><p class="p2-petit" style="margin:8px 0 16px">Cet exercice a déjà été rendu.</p><button class="btn btn-primary btn-full p2-gros" onclick="afficherIntro()">Un autre exercice</button></div>');rendu=true;return}
+    if(!d.success)throw new Error(d.error||'Enregistrement échoué')
+    correction=d.correction;tempsSecondes=d.temps_secondes||0;horsDelai=!!d.hors_delai
+    rendu=true
+    afficherResultat()
+  }catch(e){
+    main('<div class="card"><p style="color:#dc2626;font-weight:600;margin-bottom:12px">⚠️ L\'exercice n\'a pas pu être rendu ('+e.message+'). Tes réponses sont enregistrées.</p><button class="btn btn-primary btn-full p2-gros" onclick="rendre(false)">Réessayer</button></div>')
+  }
+}
+
+function afficherResultat(){
+  document.getElementById('chrono').style.display='none'
+  main(ExamenP2.htmlResultat({correction:correction,tempsSecondes:tempsSecondes,dureeConseillee:conseilS,horsDelai:horsDelai}))
+  window.scrollTo({top:0,behavior:'smooth'})
+}
+function voirCorrection(pid){
+  main(ExamenP2.htmlCorrection())
+  const el=pid?document.getElementById('p2-cor-'+pid):null
+  if(el)el.scrollIntoView({behavior:'smooth',block:'start'});else window.scrollTo({top:0,behavior:'smooth'})
+}
+function unAutreExercice(){afficherIntro();window.scrollTo({top:0})}
+
+function retourAccueil(){
+  // Rien n'est perdu : les réponses sont enregistrées, l'exercice se reprend.
+  if(enCours&&!rendu){clearTimeout(minuteurSauvegarde);sauvegarder()}
+  window.location.href='quiz.html'
+}
+
+let alerteMinuteur=null
+function alerteTemps(titre,texte){
+  const el=document.getElementById('alerte-temps')
+  el.innerHTML='<div class="alerte-temps-titre">'+titre+'</div><div class="alerte-temps-texte">'+texte+'</div><div class="alerte-temps-fermer">Touche pour fermer</div>'
+  el.classList.add('show');clearTimeout(alerteMinuteur);alerteMinuteur=setTimeout(fermerAlerteTemps,6000)
+}
+function fermerAlerteTemps(){document.getElementById('alerte-temps').classList.remove('show')}
+
+init()
+</script>
+</body>
+</html>

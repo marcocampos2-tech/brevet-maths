@@ -401,6 +401,8 @@ async function tenterReprise() {
     if (res.status === 401) { afficherEcranReconnexion(); return }
     const data = await res.json()
     if (!data.success || !data.encours) { await renderIntro(); return }
+    // Partie 2 « Un exercice » en cours : elle se reprend sur sa propre page.
+    if (data.epreuve === 'partie2_exo') { window.location.href = 'partie2.html'; return }
 
     questions = data.questions
     tentativeId = data.tentative_id

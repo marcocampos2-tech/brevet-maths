@@ -1,0 +1,691 @@
+// js/examen-partie2.js — Examen blanc type Brevet, Partie 2, « Un exercice » :
+// saisie des trous, « Ta rédaction, à relire », écrans de résultat et de
+// correction. Maquettes validées par CM le 23/12/2026 (canevas « Partie 2 —
+// justification » : écrans « 5a renforcé », essais cliquables R_Expression,
+// R_Formule, R_Fraction, et les 5 écrans « Un exercice »).
+//
+// Un SEUL nom global : window.ExamenP2 (dans un navigateur). Sous Node, le même
+// fichier s'importe par require() (test : lib/examen-partie2-page.manual-test.js).
+// Styles : css/examen-partie2.css. À charger APRÈS js/explication.js (utilisé
+// s'il est présent).
+//
+// Ce module ne corrige rien : la correction est faite par le serveur
+// (lib/examen-partie2.js). La lecture ci-dessous (nombres, expressions avec x,
+// formules) ne sert qu'à prévenir l'élève d'une « réponse non reconnue » avant
+// qu'il rende son exercice ; elle suit les mêmes règles que le serveur.
+//
+// Règles d'ergonomie (maquettes) :
+//   • le trou ouvert est entouré en orange, son panneau s'ouvre sous sa ligne ;
+//   • un choix ou « OK » remplit le trou et ouvre le trou vide suivant ;
+//   • pour changer une réponse, on touche le trou rempli ;
+//   • « Ta rédaction, à relire » s'affiche quand tous les trous de la partie
+//     sont remplis ;
+//   • pas de touche × sur le clavier des expressions (elle se confond avec x).
+(function () {
+  'use strict'
+
+  var NUM = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
+  var MOTIFS = {
+    pas_irreductible: 'Pas irréductible',
+    arrondi: 'Pas arrondi comme demandé',
+    forme: 'Pas sous la forme demandée',
+    sens: 'Égalité dans le mauvais sens',
+    plage: 'Hors de la plage de lecture',
+    doublon: 'Deux fois la même valeur'
+  }
+
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+  }
+  // « ∠ABC » est un jeton : chapeau sur la lettre du milieu (le sommet).
+  function angles(s) { return String(s || '').replace(/∠([A-Z])([A-Z])([A-Z])/g, '$1$2\u0302$3') }
+  function txt(s) { return angles(esc(s)) }
+  function expl(t) {
+    t = angles(t)
+    if (typeof window !== 'undefined' && window.Explication) return window.Explication.html(t)
+    return String(t || '').split('\n').filter(Boolean).map(function (l) { return '<div>' + esc(l) + '</div>' }).join('')
+  }
+  function virgule(n) { return String(n).replace('.', ',') }
+  // « ½ » dans les lignes des questions (« ½ pt ») ; le score et l'objectif
+  // s'écrivent en décimal (« 0,5 / 5 », décision de CM du 23/12/2026).
+  function points(p) {
+    var e = Math.floor(p), d = p - e
+    if (d === 0.5) return e === 0 ? '½' : virgule(p)
+    return String(p)
+  }
+
+  // ── Lecture (mêmes règles que le serveur) ───────────────────────
+  function nombreLisible(s) {
+    var t = String(s || '').replace(/[\s\u00a0\u202f]/g, '').replace(/−/g, '-')
+    return /^[-+]?\d+([.,]\d+)?$/.test(t) || /^[-+]?\d+\/\d*[1-9]\d*$/.test(t)
+  }
+  // Expressions : même grammaire que analyserExpression (lib/examen-partie2.js).
+  function expressionLisible(s) {
+    var t = String(s || '').replace(/[\s\u00a0\u202f]/g, '').replace(/−/g, '-').replace(/\^2/g, '²')
+    var tk = [], i = 0
+    while (i < t.length) {
+      var c = t[i]
+      if (/\d/.test(c)) { var m = /^\d+(?:,\d+|\.\d+)?/.exec(t.slice(i)); tk.push({ k: 'nb', v: m[0] }); i += m[0].length }
+      else if (c === 'x' || c === 'X') { tk.push({ k: 'x' }); i++ }
+      else if ('+-()²'.indexOf(c) >= 0) { tk.push({ k: c }); i++ }
+      else return false
+    }
+    if (!tk.length) return false
+    var p = 0
+    function un(v) { return /^0*1([.,]0*)?$/.test(v) }
+    function somme() {
+      if (tk[p] && (tk[p].k === '+' || tk[p].k === '-')) p++
+      for (;;) {
+        if (!produit()) return false
+        if (tk[p] && (tk[p].k === '+' || tk[p].k === '-')) {
+          p++
+          if (tk[p] && (tk[p].k === '+' || tk[p].k === '-')) return false
+          continue
+        }
+        return true
+      }
+    }
+    function produit() {
+      var n = 0
+      while (tk[p] && (tk[p].k === 'nb' || tk[p].k === 'x' || tk[p].k === '(')) {
+        var a = tk[p]
+        if (a.k === 'nb') {
+          if (n) return false
+          p++
+          if (tk[p] && (tk[p].k === 'x' || tk[p].k === '(') && un(a.v)) return false
+        } else if (a.k === 'x') p++
+        else { p++; if (!somme() || !tk[p] || tk[p].k !== ')') return false; p++ }
+        if (tk[p] && tk[p].k === '²') p++
+        n++
+      }
+      return n > 0
+    }
+    return somme() && p === tk.length
+  }
+  function etiquettesLisibles(type, liste) {
+    var j = []
+    liste.forEach(function (e) { if (/^\d+$/.test(e) && j.length && /^\d+$/.test(j[j.length - 1])) j[j.length - 1] += e; else j.push(e) })
+    if (type === 'formule') {
+      if (j[0] !== '=' || j.length < 2) return false
+      var att = true
+      for (var k = 1; k < j.length; k++) {
+        var op = /^[+−\-*/]$/.test(j[k])
+        if (att === op && !(att && (j[k] === '−' || j[k] === '-'))) return false
+        if (!(att && (j[k] === '−' || j[k] === '-'))) att = op
+      }
+      return !att
+    }
+    if (j.length % 2 === 0) return false
+    return j.every(function (x, k) { return k % 2 ? x === '×' : /^\d+$/.test(x) })
+  }
+
+  // ── État ───────────────────────────────────────────────────────
+  var S = null
+  var opts = {}
+
+  function init(exercice, liste, options) {
+    opts = options || {}
+    S = { exo: exercice, vals: {}, ouvert: null, brouillon: null, aide: {} }
+    exercice.parties.forEach(function (p) { S.vals[p.id] = {} })
+    ;(liste || []).forEach(function (e) {
+      if (e && S.vals[e.partie] && e.valeur !== undefined && e.valeur !== null) S.vals[e.partie][e.n] = e.valeur
+    })
+    S.ouvert = premierVide(null)
+  }
+  function partie(pid) { for (var i = 0; i < S.exo.parties.length; i++) if (S.exo.parties[i].id === pid) return S.exo.parties[i]; return null }
+  function trou(pid, n) { var p = partie(pid); for (var i = 0; p && i < p.trous.length; i++) if (p.trous[i].n === n) return p.trous[i]; return null }
+
+  function rempli(t, v) {
+    if (v === undefined || v === null) return false
+    switch (t.saisie.type) {
+      case 'fraction': return v && String(v.num || '').trim() !== '' && String(v.den || '').trim() !== ''
+      case 'pythagore': return v && v.hyp && v.cotes && v.cotes[0] && v.cotes[1]
+      case 'rapport': return v && v.num && v.den
+      case 'formule': case 'decomposition': return Array.isArray(v) && v.length > 0
+      default: return String(v).trim() !== ''
+    }
+  }
+  function lisible(t, v) {
+    switch (t.saisie.type) {
+      case 'nombre': return nombreLisible(v)
+      case 'fraction': return /^[-+−]?\d+$/.test(String(v.num).trim()) && /^\d*[1-9]\d*$/.test(String(v.den).trim())
+      case 'expression': return expressionLisible(v)
+      case 'formule': case 'decomposition': return etiquettesLisibles(t.saisie.type, v)
+      default: return true
+    }
+  }
+  function premierVide(apres) {
+    var liste = []
+    S.exo.parties.forEach(function (p) { p.trous.forEach(function (t) { liste.push({ partie: p.id, n: t.n }) }) })
+    var debut = 0
+    if (apres) for (var i = 0; i < liste.length; i++) if (liste[i].partie === apres.partie && liste[i].n === apres.n) debut = i + 1
+    for (var k = debut; k < liste.length; k++) {
+      // On reste dans la partie en cours : l'élève passe lui-même à la suivante.
+      if (apres && liste[k].partie !== apres.partie) break
+      var t = trou(liste[k].partie, liste[k].n)
+      if (!rempli(t, S.vals[liste[k].partie][liste[k].n])) return liste[k]
+    }
+    return null
+  }
+
+  // ── Affichage d'une valeur ─────────────────────────────────────
+  function texteChoix(t, id) { var c = (t.saisie.choix || []).filter(function (x) { return x.id === id })[0]; return c ? c.texte : '' }
+  function texteExpression(v) {
+    return String(v || '').replace(/-/g, '−').replace(/\s/g, '').replace(/([^(])([+−])/g, '$1 $2 ')
+  }
+  function affiche(t, v) {
+    if (v === undefined || v === null) return ''
+    switch (t.saisie.type) {
+      case 'choix': return texteChoix(t, v)
+      case 'nombre': return String(v).replace(/-/g, '−').replace('.', ',')
+      case 'fraction': return String(v.num).replace(/-/g, '−') + '/' + v.den
+      case 'expression': return texteExpression(v)
+      case 'pythagore': return v && v.hyp && v.cotes ? (v.hyp || '□') + '² = ' + (v.cotes[0] || '□') + '² + ' + (v.cotes[1] || '□') + '²' : ''
+      case 'rapport': return v ? (v.num || '□') + ' / ' + (v.den || '□') : ''
+      case 'formule': return (v || []).join('')
+      case 'decomposition': return (v || []).join(' ')
+    }
+    return String(v)
+  }
+  // Segments d'une ligne de rédaction : texte, trou (1re apparition), ou rappel.
+  function segments(ligne, vus) {
+    var out = [], tampon = ''
+    for (var i = 0; i < ligne.length; i++) {
+      var k = NUM.indexOf(ligne[i])
+      if (k < 0) { tampon += ligne[i]; continue }
+      if (tampon) out.push({ texte: tampon }); tampon = ''
+      if (vus[k + 1]) out.push({ rappel: k + 1 })
+      else { vus[k + 1] = true; out.push({ trou: k + 1 }) }
+    }
+    if (tampon) out.push({ texte: tampon })
+    return out
+  }
+
+  // Ponctuation collée au trou : « environ ( ① ° ; » ne doit jamais laisser
+  // une parenthèse ou un point seul en début ou en fin de ligne.
+  function colle(segs) {
+    for (var i = 0; i < segs.length; i++) {
+      var s = segs[i]
+      if (s.texte !== undefined) continue
+      var prec = segs[i - 1], suiv = segs[i + 1]
+      if (prec && prec.texte !== undefined) {
+        var m = /[(«\[]\s?$/.exec(prec.texte)
+        if (m) { s.avant = m[0]; prec.texte = prec.texte.slice(0, -m[0].length) }
+      }
+      if (suiv && suiv.texte !== undefined) {
+        var n = /^\s?[.,;:)»\]°%!?]+/.exec(suiv.texte)
+        if (n) { s.apres = n[0]; suiv.texte = suiv.texte.slice(n[0].length) }
+      }
+    }
+    return segs.filter(function (s) { return s.texte === undefined || s.texte !== '' })
+  }
+
+  // ── Ce qu'on attend dans un trou (maquette V_Trous, 23/12/2026) ──
+  // Un mot affiché dans le trou, avant même de l'ouvrir. Il dit le GENRE de
+  // réponse, jamais la réponse : pour un choix, le nom tiré du titre du trou
+  // (« La propriété utilisée » → « propriété ») ; sinon « choix ».
+  var MOTS = { nombre: 'nombre', fraction: 'fraction', expression: 'expression', pythagore: 'égalité', rapport: 'fraction', formule: 'formule', decomposition: 'décomposition' }
+  function mot(t) {
+    if (t.saisie.type !== 'choix') return MOTS[t.saisie.type] || ''
+    var ti = String(t.titre || '').trim()
+    if (/^compar/i.test(ti)) return 'comparaison'
+    if (/^conclusion$/i.test(ti)) return 'conclusion'
+    if (/^nature /i.test(ti)) return 'nature'
+    var m = /^(?:Le |La |Les |L')(?:plus grand |nom de la )?([A-Za-zÀ-ÿ]+)/.exec(ti)
+    return m ? m[1].toLowerCase() : 'choix'
+  }
+  // Titre du panneau sans le modèle de réponse : « L'égalité à construire :
+  // □² = □² + □² » révélait Pythagore avant même le trou de la propriété.
+  function titreCourt(t) {
+    return String(t.titre || '').replace(/\s*:\s*□.*$/, '').replace(/\s*\((?:touches?|bouton|chacune)[^)]*\)/g, '').trim()
+  }
+  // L'unité écrite juste après le trou dans la ligne (« Donc DE = ③ cm. » → « cm »).
+  function uniteApres(p, n) {
+    for (var i = 0; i < p.lignes.length; i++) {
+      var k = p.lignes[i].indexOf(NUM[n - 1])
+      if (k < 0) continue
+      var m = /^\s*([A-Za-zµ€%°]+[²³]?|[€%°])(?=[\s.,;:)]|$)/.exec(p.lignes[i].slice(k + 1))
+      // Mots de liaison (« ① ou ② », « ① et ② », « ① x ») : pas une unité.
+      return m && !/^(?:ou|et|x|par|de|des|du|le|la|les|un|une|est|sont|donc|car|en|à|au|aux|sur|pour)$/i.test(m[1]) ? m[1] : ''
+    }
+    return ''
+  }
+  function aide(p, t) {
+    switch (t.saisie.type) {
+      case 'choix': return 'Touche ta réponse.'
+      case 'nombre':
+        if (/fraction/i.test(t.titre)) return 'Écris un nombre ; pour une fraction, utilise la barre « / ».'
+        return uniteApres(p, t.n) ? 'Écris seulement le nombre : l\'unité est déjà écrite après le trou.' : 'Écris seulement le nombre.'
+      case 'fraction': return 'Numérateur en haut, dénominateur en bas. Tu peux aussi taper « 1/3 ».'
+      case 'expression': return 'Touche les signes du clavier ci-dessous. Pas de signe × devant une parenthèse : 3(x\u00a0+\u00a01).'
+      case 'pythagore': return 'Touche les longueurs. Commence par le plus grand côté.'
+      case 'rapport': return 'Touche les longueurs : celle du haut, puis celle du bas.'
+      default: return 'Touche les étiquettes dans l\'ordre.'
+    }
+  }
+  // « OK » sur un nombre illisible : on explique au lieu d'accepter.
+  function messageNombre(p, t, v) {
+    var s = String(v || '').trim()
+    var m = /^([=≈])/.exec(s)
+    if (m) return 'Écris seulement le nombre, sans « ' + m[1] + ' ».'
+    if (/^[-−+]?\d[\d\s.,/]*\s*[A-Za-zµ€%°²³]+[²³]?\.?$/.test(s)) {
+      var u = uniteApres(p, t.n)
+      return u ? 'Écris seulement le nombre : « ' + u + ' » est déjà écrit après le trou.' : 'Écris seulement le nombre, sans unité.'
+    }
+    return 'Ce nombre n\'est pas reconnu : écris par exemple 12,5' + (/fraction/i.test(t.titre) ? ' ou 3/4' : '') + '.'
+  }
+
+  // ── Panneaux de saisie ─────────────────────────────────────────
+  function brouillon(p, t) {
+    if (S.brouillon && S.brouillon.partie === p.id && S.brouillon.n === t.n) return S.brouillon
+    var v = S.vals[p.id][t.n]
+    var b = { partie: p.id, n: t.n }
+    if (t.saisie.type === 'nombre') b.v = v ? String(v) : ''
+    if (t.saisie.type === 'fraction') b.v = v ? { num: v.num, den: v.den } : { num: '', den: '' }
+    if (t.saisie.type === 'pythagore') { b.v = v ? { hyp: v.hyp, cotes: v.cotes.slice() } : { hyp: '', cotes: ['', ''] }; b.case = 0 }
+    if (t.saisie.type === 'rapport') { b.v = v ? { num: v.num, den: v.den } : { num: '', den: '' }; b.case = b.v.num ? 1 : 0 }
+    S.brouillon = b
+    return b
+  }
+  function bouton(action, texte, cls, aria) {
+    return '<button type="button" class="' + (cls || '') + '" onclick="ExamenP2.' + action + '"' + (aria ? ' aria-label="' + esc(aria) + '"' : '') + '>' + texte + '</button>'
+  }
+  function arg(p, t) { return "'" + p.id + "'," + t.n }
+  function panneau(p, t) {
+    var a = arg(p, t), titre = '<div class="p2-panneau-titre">' + NUM[t.n - 1] + ' ' + txt(titreCourt(t)) + '</div><div class="p2-panneau-aide">' + txt(aide(p, t)) + '</div>'
+    var v = S.vals[p.id][t.n]
+    var h = '<div class="p2-panneau" id="p2-panneau">' + titre
+    switch (t.saisie.type) {
+      case 'choix': {
+        var court = t.saisie.choix.every(function (c) { return c.texte.length <= 6 })
+        h += '<div class="' + (court ? 'p2-choix-grille' : 'p2-choix-liste') + '"' + (court ? ' style="grid-template-columns:repeat(' + Math.min(5, t.saisie.choix.length) + ',minmax(0,1fr))"' : '') + '>'
+        t.saisie.choix.forEach(function (c) {
+          h += bouton('choisir(' + a + ",'" + c.id + "')", txt(c.texte), 'p2-choix' + (v === c.id ? ' p2-choix-pris' : ''))
+        })
+        h += '</div>'
+        break
+      }
+      case 'nombre': {
+        var b = brouillon(p, t)
+        h += '<div class="p2-ligne-saisie">'
+        if (t.saisie.signe) h += bouton('signe(' + a + ')', '±', 'p2-touche', 'Changer le signe')
+        h += '<input id="p2-champ" class="p2-champ" inputmode="decimal" autocomplete="off" value="' + esc(String(b.v).replace(/-/g, '−')) + '" oninput="ExamenP2.taper(this.value)" onkeydown="if(event.key===\'Enter\'){ExamenP2.valider(' + a + ')}">'
+        if (/fraction/i.test(t.titre)) h += bouton('ajouter(' + a + ",'/')", '/', 'p2-touche', 'Barre de fraction')
+        h += bouton('valider(' + a + ')', 'OK', 'p2-ok') + '</div>'
+        if (S.erreur) h += '<div class="p2-non-reconnu">' + txt(S.erreur) + '</div>'
+        break
+      }
+      case 'fraction': {
+        var f = brouillon(p, t)
+        // Fraction comme sur papier (maquette V_Fraction) : deux petites cases,
+        // la barre à leur largeur ; « 1/3 » tapé en haut se range tout seul.
+        h += '<div class="p2-ligne-saisie p2-fraction-ligne">'
+        if (t.saisie.signe) h += bouton('signe(' + a + ')', '±', 'p2-touche', 'Changer le signe')
+        h += '<div class="p2-fraction-saisie"><input id="p2-champ-num" class="p2-champ p2-champ-frac" inputmode="text" autocomplete="off" aria-label="Numérateur" value="' + esc(String(f.v.num).replace(/-/g, '−')) + '" oninput="ExamenP2.taperFraction(\'num\',this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();ExamenP2.focusDen()}">' +
+          '<div class="p2-barre"></div><input id="p2-champ-den" class="p2-champ p2-champ-frac" inputmode="numeric" autocomplete="off" aria-label="Dénominateur" value="' + esc(f.v.den) + '" oninput="ExamenP2.taperFraction(\'den\',this.value)" onkeydown="if(event.key===\'Enter\'){ExamenP2.valider(' + a + ')}"></div>'
+        h += '<div class="p2-fraction-mots"><span>numérateur</span><span>dénominateur</span></div>'
+        h += bouton('valider(' + a + ')', 'OK', 'p2-ok') + '</div>'
+        if (S.erreur) h += '<div class="p2-non-reconnu">' + txt(S.erreur) + '</div>'
+        break
+      }
+      case 'expression': {
+        var e = String(v || '')
+        h += '<div class="p2-expr">' + (e ? exprHtml(e) : '<span class="p2-gris">…</span>') + '</div>'
+        if (e && !expressionLisible(e)) h += '<div class="p2-non-reconnu">Réponse non reconnue : vérifie ce que tu as tapé.</div>'
+        // Rangées fixes (maquette R_Expression) : x ² ⌫ / 7 8 9 ( ) / 4 5 6 + − / 1 2 3 0 ,
+        var r1 = ['x'].concat(t.saisie.exposant ? ['²'] : []).concat(['⌫'])
+        while (r1.length < 5) r1.push(null)
+        var touches = r1.concat(['7', '8', '9', '(', ')', '4', '5', '6', '+', '−', '1', '2', '3', '0', ','])
+        h += '<div class="p2-clavier">'
+        touches.forEach(function (k) {
+          if (k === null) { h += '<span></span>'; return }
+          var cls = 'p2-touche' + (k === 'x' ? ' p2-x' : '') + (k === '⌫' ? ' p2-efface' : '')
+          h += bouton(k === '⌫' ? 'effacer(' + a + ')' : 'ajouter(' + a + ",'" + k + "')", k === '²' ? '□²' : k, cls, k === '⌫' ? 'Effacer le dernier signe' : (k === '²' ? 'Au carré' : null))
+        })
+        h += '</div>' + bouton('valider(' + a + ')', 'OK', 'p2-ok p2-ok-large')
+        break
+      }
+      case 'pythagore': case 'rapport': {
+        var c = brouillon(p, t), cases
+        if (t.saisie.type === 'pythagore') {
+          cases = [c.v.hyp, c.v.cotes[0], c.v.cotes[1]]
+          var ex = '<span class="p2-exp">²</span>'
+          h += '<div class="p2-construit">' + caseSeg(a, 0, cases[0], c.case) + ex + '<span class="p2-op">=</span>' + caseSeg(a, 1, cases[1], c.case) + ex + '<span class="p2-op">+</span>' + caseSeg(a, 2, cases[2], c.case) + ex + '</div>'
+        } else {
+          cases = [c.v.num, c.v.den]
+          h += '<div class="p2-construit p2-construit-frac"><div class="p2-frac-col">' + caseSeg(a, 0, cases[0], c.case) + '<div class="p2-barre"></div>' + caseSeg(a, 1, cases[1], c.case) + '</div></div>'
+        }
+        h += '<div class="p2-choix-grille" style="grid-template-columns:repeat(4,minmax(0,1fr))">'
+        t.saisie.etiquettes.forEach(function (s) { h += bouton('segment(' + a + ",'" + esc(s) + "')", esc(s), 'p2-choix') })
+        h += '</div>' + bouton('valider(' + a + ')', 'OK', 'p2-ok p2-ok-large')
+        break
+      }
+      case 'formule': case 'decomposition': {
+        var l = Array.isArray(v) ? v : []
+        h += '<div class="p2-jetons-ligne"><div class="p2-jetons">' + (l.length ? l.map(function (j) { return '<span class="p2-jeton">' + esc(j) + '</span>' }).join('') : '<span class="p2-gris">…</span>') + '</div>' +
+          bouton('effacer(' + a + ')', '⌫', 'p2-touche p2-efface', 'Effacer la dernière étiquette') + '</div>'
+        if (l.length && !etiquettesLisibles(t.saisie.type, l)) h += '<div class="p2-non-reconnu">Réponse non reconnue : vérifie l\'ordre des étiquettes.</div>'
+        h += '<div class="p2-choix-grille" style="grid-template-columns:repeat(5,minmax(0,1fr))">'
+        t.saisie.etiquettes.forEach(function (s) { h += bouton('ajouter(' + a + ",'" + esc(s) + "')", esc(s), 'p2-choix p2-mono') })
+        h += '</div>' + bouton('valider(' + a + ')', 'OK', 'p2-ok p2-ok-large')
+        break
+      }
+    }
+    return h + '</div>'
+  }
+  function caseSeg(a, k, v, actif) {
+    return '<button type="button" class="p2-case' + (k === actif ? ' p2-case-active' : '') + (v ? ' p2-case-pleine' : '') + '" onclick="ExamenP2.choisirCase(' + a + ',' + k + ')">' + (v ? esc(v) : '□') + '</button>'
+  }
+  function exprHtml(e) {
+    return esc(texteExpression(e)).replace(/x/g, '<i class="p2-x">x</i>')
+  }
+
+  // ── Rendu de l'exercice ────────────────────────────────────────
+  function etiquetteTrou(p, t) {
+    var v = S.vals[p.id][t.n], ouvert = S.ouvert && S.ouvert.partie === p.id && S.ouvert.n === t.n
+    var plein = rempli(t, v)
+    var cls = 'p2-trou' + (ouvert ? ' p2-trou-ouvert' : (plein ? ' p2-trou-plein' : ' p2-trou-vide')) + (plein && !ouvert && !lisible(t, v) ? ' p2-trou-illisible' : '')
+    var contenu = plein && !ouvert ? (t.saisie.type === 'expression' ? exprHtml(v) : txt(affiche(t, v))) : '<span class="p2-mot">' + esc(mot(t)) + '</span>'
+    return '<button type="button" id="p2-trou-' + p.id + '-' + t.n + '" class="' + cls + '" onclick="ExamenP2.ouvrir(' + arg(p, t) + ')" aria-label="Trou ' + t.n + (plein ? ', réponse ' + txt(affiche(t, v)) : ', vide') + '">' + NUM[t.n - 1] + ' ' + contenu + '</button>'
+  }
+  function htmlPartie(p) {
+    var h = '<div class="card p2-partie" id="p2-partie-' + esc(p.id) + '">'
+    h += htmlConsigne(p.consigne)
+    if (p.blocs_html) h += '<div class="p2-blocs">' + angles(p.blocs_html) + '</div>'
+    if (p.consigne2) h += htmlConsigne(p.consigne2)
+    h += '<div class="p2-redaction">'
+    var vus = {}
+    p.lignes.forEach(function (ligne) {
+      var segs = colle(segments(ligne, vus)), panneauIci = null
+      h += '<div class="p2-ligne">'
+      segs.forEach(function (s) {
+        if (s.texte) { h += txt(s.texte); return }
+        var avant = s.avant ? txt(s.avant) : '', apres = s.apres ? txt(s.apres) : '', milieu
+        if (s.rappel) { var tr = trou(p.id, s.rappel), vr = S.vals[p.id][s.rappel]; milieu = '<span class="p2-rappel">' + (rempli(tr, vr) ? txt(affiche(tr, vr)) : NUM[s.rappel - 1]) + '</span>' }
+        else {
+          var t = trou(p.id, s.trou)
+          milieu = etiquetteTrou(p, t)
+          if (S.ouvert && S.ouvert.partie === p.id && S.ouvert.n === s.trou && opts.peutModifier && opts.peutModifier()) panneauIci = t
+        }
+        h += avant || apres ? '<span class="p2-colle">' + avant + milieu + apres + '</span>' : milieu
+      })
+      h += '</div>'
+      if (panneauIci) h += panneau(p, panneauIci)
+    })
+    h += '</div>'
+    var tous = p.trous.every(function (t) { return rempli(t, S.vals[p.id][t.n]) })
+    if (tous) {
+      h += '<div class="p2-relire"><div class="p2-relire-titre">Ta rédaction, à relire</div>'
+      redaction(p).forEach(function (l) { h += '<p>' + l + '</p>' })
+      h += '<p class="p2-petit">Pour changer une réponse, touche le trou au-dessus.</p></div>'
+    } else h += '<p class="p2-petit p2-attente">Ta rédaction, à relire, s\'affichera ici quand tous les trous seront remplis.</p>'
+    return h + '</div>'
+  }
+  // Consigne longue (G4 Q4a) : le contexte en texte normal, la question, en
+  // gras, sur sa propre ligne (paragraphes séparés par une ligne vide en base).
+  function htmlConsigne(c) {
+    var ps = String(c || '').split(/\n\s*\n/).map(function (x) { return x.trim() }).filter(Boolean)
+    return ps.map(function (x, i) { return '<p class="' + (i < ps.length - 1 ? 'p2-contexte' : 'p2-consigne') + '">' + txt(x) + '</p>' }).join('')
+  }
+  function redaction(p, valsAutres) {
+    var vals = valsAutres || S.vals[p.id]
+    return p.lignes.map(function (ligne) {
+      var out = ''
+      segments(ligne, {}).forEach(function (s) {
+        if (s.texte) out += txt(s.texte)
+        else { var n = s.trou || s.rappel, t = trou(p.id, n); out += t.saisie.type === 'expression' && rempli(t, vals[n]) ? exprHtml(vals[n]) : txt(affiche(t, vals[n]) || NUM[n - 1]) }
+      })
+      return out
+    })
+  }
+  function htmlExercice() {
+    var h = '<div class="card p2-enonce"><div class="p2-entete"><span class="p2-titre">Exercice</span><span class="p2-petit">' + S.exo.parties.length + ' question' + (S.exo.parties.length > 1 ? 's' : '') + '</span></div>'
+    h += '<div class="p2-enonce-html">' + angles(S.exo.enonce_html) + '</div></div>'
+    S.exo.parties.forEach(function (p) { h += htmlPartie(p) })
+    return h
+  }
+
+  // ── Actions ────────────────────────────────────────────────────
+  function rafraichir(focus) {
+    if (opts.rendu) opts.rendu()
+    if (focus) {
+      var c = typeof document !== 'undefined' && (document.getElementById(S.focusDen ? 'p2-champ-den' : 'p2-champ') || document.getElementById('p2-champ-num'))
+      S.focusDen = false
+      if (c) { c.focus(); try { c.setSelectionRange(c.value.length, c.value.length) } catch (e) {} }
+    }
+  }
+  function change() { if (opts.onChange) opts.onChange() }
+  function peut() { return !opts.peutModifier || opts.peutModifier() }
+  function poser(pid, n, v) { S.vals[pid][n] = v; change() }
+  function suivant(pid, n) {
+    S.brouillon = null
+    S.erreur = null
+    S.ouvert = premierVide({ partie: pid, n: n })
+    rafraichir(true)
+  }
+  var API = {
+    ouvrir: function (pid, n) { if (!peut()) return; S.brouillon = null; S.erreur = null; S.ouvert = { partie: pid, n: n }; rafraichir(true) },
+    choisir: function (pid, n, id) { if (!peut()) return; poser(pid, n, id); suivant(pid, n) },
+    taper: function (v) { if (S.brouillon) S.brouillon.v = v },
+    taperFraction: function (k, v) {
+      if (!S.brouillon) return
+      var m = k === 'num' && /^([^/]*)\/(.*)$/.exec(v)
+      if (m) {
+        // « 1/3 » tapé en haut : 1 en haut, 3 en bas, le curseur passe en bas.
+        S.brouillon.v.num = m[1].trim()
+        if (m[2].trim()) S.brouillon.v.den = m[2].trim()
+        S.erreur = null; S.focusDen = true; rafraichir(true); return
+      }
+      S.brouillon.v[k] = v
+    },
+    focusDen: function () { S.focusDen = true; rafraichir(true) },
+    signe: function (pid, n) {
+      var t = trou(pid, n), b = brouillon(partie(pid), t)
+      if (t.saisie.type === 'fraction') b.v.num = /^[-−]/.test(b.v.num) ? b.v.num.replace(/^[-−]/, '') : '−' + b.v.num
+      else b.v = /^[-−]/.test(b.v) ? b.v.replace(/^[-−]/, '') : '−' + b.v
+      rafraichir(true)
+    },
+    ajouter: function (pid, n, k) {
+      if (!peut()) return
+      var t = trou(pid, n)
+      if (t.saisie.type === 'nombre') { var b = brouillon(partie(pid), t); b.v = (b.v || '') + k; rafraichir(true); return }
+      if (t.saisie.type === 'expression') { poser(pid, n, String(S.vals[pid][n] || '') + k); rafraichir(); return }
+      var l = Array.isArray(S.vals[pid][n]) ? S.vals[pid][n].slice() : []
+      l.push(k); poser(pid, n, l); rafraichir()
+    },
+    effacer: function (pid, n) {
+      if (!peut()) return
+      var t = trou(pid, n), v = S.vals[pid][n]
+      if (t.saisie.type === 'expression') { var s = String(v || ''); poser(pid, n, s.slice(0, -1) || undefined) }
+      else { var l = Array.isArray(v) ? v.slice(0, -1) : []; poser(pid, n, l.length ? l : undefined) }
+      rafraichir()
+    },
+    choisirCase: function (pid, n, k) { var b = brouillon(partie(pid), trou(pid, n)); b.case = k; rafraichir() },
+    segment: function (pid, n, s) {
+      if (!peut()) return
+      var t = trou(pid, n), b = brouillon(partie(pid), t)
+      if (t.saisie.type === 'pythagore') { if (b.case === 0) b.v.hyp = s; else b.v.cotes[b.case - 1] = s; b.case = Math.min(2, b.case + 1) }
+      else { if (b.case === 0) b.v.num = s; else b.v.den = s; b.case = 1 }
+      var complet = t.saisie.type === 'pythagore' ? (b.v.hyp && b.v.cotes[0] && b.v.cotes[1]) : (b.v.num && b.v.den)
+      if (complet) { poser(pid, n, JSON.parse(JSON.stringify(b.v))) }
+      rafraichir()
+    },
+    valider: function (pid, n) {
+      if (!peut()) return
+      var t = trou(pid, n), b = S.brouillon
+      if (t.saisie.type === 'nombre' && b) {
+        var v = String(b.v || '').trim().replace(/−/g, '-')
+        if (!v) return
+        // Réponse illisible : OK refuse et explique, l'élève reste sur le trou.
+        if (!nombreLisible(v)) { S.erreur = messageNombre(partie(pid), t, b.v); rafraichir(true); return }
+        poser(pid, n, v)
+      } else if (t.saisie.type === 'fraction' && b) {
+        var num = String(b.v.num).trim(), den = String(b.v.den).trim()
+        if (!num && !den) return
+        if (!den) { S.erreur = 'Écris aussi le dénominateur.'; S.focusDen = true; rafraichir(true); return }
+        if (!num) { S.erreur = 'Écris aussi le numérateur.'; rafraichir(true); return }
+        var fv = { num: num.replace(/−/g, '-'), den: den }
+        if (!lisible(t, fv)) { S.erreur = 'Écris des nombres entiers, sans virgule : numérateur en haut, dénominateur (pas 0) en bas.'; rafraichir(true); return }
+        poser(pid, n, fv)
+      } else if (!rempli(t, S.vals[pid][n])) return
+      suivant(pid, n)
+    },
+    // Clavier physique (ordinateur) pour une expression ouverte.
+    touche: function (ev) {
+      if (!S || !S.ouvert || !peut()) return false
+      var t = trou(S.ouvert.partie, S.ouvert.n)
+      if (!t || t.saisie.type !== 'expression') return false
+      var k = ev.key, pid = S.ouvert.partie, n = S.ouvert.n
+      if (k === 'Enter') { API.valider(pid, n); return true }
+      if (k === 'Backspace') { API.effacer(pid, n); return true }
+      if (k === '^') { S.chapeau = true; return true }
+      if (k === '²' || (S.chapeau && k === '2')) { S.chapeau = false; if (t.saisie.exposant) API.ajouter(pid, n, '²'); return true }
+      S.chapeau = false
+      var c = k === 'X' ? 'x' : (k === '-' ? '−' : (k === '.' ? ',' : k))
+      if (/^[x0-9+−(),]$/.test(c)) { API.ajouter(pid, n, c); return true }
+      return false
+    }
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('keydown', function (ev) {
+      var cible = ev.target && ev.target.tagName
+      if (cible === 'INPUT' || cible === 'TEXTAREA' || cible === 'SELECT' || ev.ctrlKey || ev.metaKey || ev.altKey) return
+      if (API.touche(ev)) ev.preventDefault()
+    })
+  }
+
+  function liste() {
+    var out = []
+    S.exo.parties.forEach(function (p) {
+      p.trous.forEach(function (t) {
+        var v = S.vals[p.id][t.n]
+        if (v !== undefined && v !== null && !(Array.isArray(v) && !v.length)) out.push({ partie: p.id, n: t.n, valeur: v })
+      })
+    })
+    return out
+  }
+  function incomplets() {
+    var out = []
+    S.exo.parties.forEach(function (p) { p.trous.forEach(function (t) { if (!rempli(t, S.vals[p.id][t.n])) out.push({ partie: p.id, n: t.n }) }) })
+    return out
+  }
+  function nonReconnus() {
+    var out = []
+    S.exo.parties.forEach(function (p) { p.trous.forEach(function (t) { var v = S.vals[p.id][t.n]; if (rempli(t, v) && !lisible(t, v)) out.push({ partie: p.id, n: t.n }) }) })
+    return out
+  }
+
+  // ── Résultat et correction ─────────────────────────────────────
+  // Objectif affiché : 70 % des points, arrondi au demi-point au-dessus
+  // (2,8 → 3 ; 4,9 → 5 ; décision de CM du 23/12/2026). La règle reste 70 %.
+  function objectif(max) { return Math.ceil(max * 1.4 - 1e-9) / 2 }
+  function duree(s, conseille) {
+    var m = Math.round((s || 0) / 60)
+    var t = s < 60 ? 'moins d\'une minute' : m + ' min'
+    return t + (s > conseille ? ' (' + Math.round(conseille / 60) + ' min conseillées)' : '')
+  }
+  function detail(p) {
+    if (p.points === 1) return 'tout est juste'
+    if (p.bareme === 'mixte') return 'raisonnement ' + (p.raisonnement ? '✓' : '✕') + ' · résultat ' + (p.resultat ? '✓' : '✕')
+    return p.bareme === 'demonstration' ? 'raisonnement ✕' : 'résultat ✕'
+  }
+  function classe(p) { return p.points === 1 ? 'ok' : (p.points > 0 ? 'mi' : 'ko') }
+  function htmlResultat(r) {
+    var c = r.correction || { points: 0, max: S.exo.parties.length, reussi: false, parties: [] }
+    var h = ''
+    if (r.horsDelai) h += '<div class="p2-info">Le temps maximal d\'une heure était passé : seules tes réponses déjà enregistrées ont été corrigées.</div>'
+    h += c.reussi
+      ? '<div class="p2-repere p2-repere-ok"><div class="p2-repere-titre">✅ Exercice réussi !</div><div>' + virgule(c.points) + ' / ' + c.max + ' points : l\'objectif était d\'au moins ' + virgule(objectif(c.max)) + '.</div></div>'
+      : '<div class="p2-repere p2-repere-ko"><div class="p2-repere-titre">💪 Score insuffisant cette fois.</div><div>Objectif : au moins ' + virgule(objectif(c.max)) + ' points sur ' + c.max + '.</div></div>'
+    h += '<div class="card p2-score"><div class="p2-petit">Exercice</div><div class="p2-score-grand">' + virgule(c.points) + ' / ' + c.max + '</div><div class="p2-score-sous">points</div><div class="p2-petit">Durée : ' + duree(r.tempsSecondes, r.dureeConseillee || 2100) + '</div></div>'
+    h += '<div class="card"><div class="p2-titre-bloc">Question par question</div><div class="p2-petit" style="margin-bottom:10px">Touche une question pour voir sa correction.</div><div class="p2-lignes-resultat">'
+    c.parties.forEach(function (p) {
+      h += '<button type="button" class="p2-ligne-resultat p2-r-' + classe(p) + '" onclick="ExamenP2.voirCorrection(\'' + p.id + '\')"><span class="p2-col"><strong>Q' + esc(p.id) + ' · ' + esc(p.notion) + '</strong><span>' + detail(p) + '</span></span><span class="p2-pts">' + points(p.points) + ' pt ›</span></button>'
+    })
+    h += '</div></div>'
+    var revoir = c.parties.filter(function (p) { return p.points < 1 })
+    if (revoir.length) {
+      h += '<div class="card"><div class="p2-titre-bloc">À revoir</div>'
+      revoir.forEach(function (p) { h += '<button type="button" class="p2-revoir" onclick="ExamenP2.voirCorrection(\'' + p.id + '\')">Q' + esc(p.id) + ' · ' + esc(p.notion) + ' ›</button>' })
+      h += '</div>'
+    }
+    h += '<div class="p2-boutons">' + bouton('voirCorrection()', 'Voir la correction', 'btn btn-primary btn-full p2-gros') + '<button type="button" class="btn btn-full p2-gros" onclick="unAutreExercice()">Un autre exercice</button></div>'
+    S.correction = c
+    return h
+  }
+  function badge(p) {
+    var t = p.points === 1 ? '1 point' : (p.points > 0 ? '½ point' : '0 point')
+    return '<span class="p2-badge p2-badge-' + classe(p) + '">' + t + '</span>'
+  }
+  function puce(ok, texte) { return '<span class="p2-puce ' + (ok ? 'p2-puce-ok' : 'p2-puce-ko') + '">' + (ok ? '✓ ' : '✕ ') + texte + '</span>' }
+  function htmlCorrection() {
+    var c = S.correction, h = '<div style="margin-bottom:1rem">' + bouton('retourResultat()', '← Retour au résultat', 'btn') + '</div>'
+    c.parties.forEach(function (pc) {
+      var p = partie(pc.id), vals = S.vals[p.id]
+      h += '<div class="card p2-cor" id="p2-cor-' + esc(p.id) + '"><div class="p2-entete"><span class="p2-titre-petit">Question ' + esc(p.id) + '</span>' + badge(pc) + '</div>'
+      h += '<div class="p2-notion">' + esc(pc.notion) + '</div><div class="p2-puces">'
+      if (pc.raisonnement !== null) h += puce(pc.raisonnement, 'Raisonnement')
+      if (pc.resultat !== null) h += puce(pc.resultat, 'Résultat')
+      h += '</div><p class="p2-consigne">' + txt(p.consigne2 || p.consigne) + '</p>'
+      // Ta rédaction : chaque trou en vert ou en rouge.
+      var etat = {}
+      pc.trous.forEach(function (t) { etat[t.n] = t })
+      h += '<div class="p2-titre-petit" style="margin-bottom:6px">Ta rédaction</div><div class="p2-redaction p2-redaction-cor">'
+      p.lignes.forEach(function (ligne) {
+        h += '<div class="p2-ligne">'
+        segments(ligne, {}).forEach(function (s) {
+          if (s.texte) { h += txt(s.texte); return }
+          var n = s.trou || s.rappel, t = trou(p.id, n), e = etat[n] || {}
+          if (s.rappel) { h += '<span class="p2-rappel">' + (rempli(t, vals[n]) ? txt(affiche(t, vals[n])) : NUM[n - 1]) + '</span>'; return }
+          var contenu = rempli(t, vals[n]) ? (t.saisie.type === 'expression' ? exprHtml(vals[n]) : txt(affiche(t, vals[n]))) : NUM[n - 1] + ' vide'
+          h += '<span class="p2-cor-trou ' + (e.etat === 'juste' ? 'p2-cor-juste' : 'p2-cor-faux') + '">' + contenu + '</span>'
+        })
+        h += '</div>'
+      })
+      h += '</div>'
+      var justes = pc.trous.filter(function (t) { return t.etat === 'juste' }), autres = pc.trous.filter(function (t) { return t.etat !== 'juste' })
+      var marques = function (l) { return l.map(function (t) { return NUM[t.n - 1] }).join(', ') }
+      if (autres.length && justes.length) h += '<p class="p2-petit">' + marques(justes) + (justes.length > 1 ? ' sont bons, ' : ' est bon, ') + marques(autres) + (autres.length > 1 ? ' ne le sont pas.' : ' ne l\'est pas.') + '</p>'
+      else if (autres.length) h += '<p class="p2-petit">Aucun trou n\'est bon.</p>'
+      var vides = autres.filter(function (t) { return t.etat === 'vide' })
+      if (vides.length) h += '<p class="p2-petit">' + (vides.length > 1 ? 'Les trous ' + marques(vides) + ' étaient vides.' : 'Le trou ' + marques(vides) + ' était vide.') + '</p>'
+      if (pc.bareme === 'mixte' && pc.raisonnement === false && pc.trous.some(function (t) { return t.role === 'conclusion' })) h += '<p class="p2-petit">La conclusion ne rapporte rien quand le raisonnement est faux.</p>'
+      autres.forEach(function (t) {
+        h += '<div class="p2-bonne">'
+        if (t.etat === 'non_reconnu') h += '<span class="p2-motif">' + NUM[t.n - 1] + ' Réponse non reconnue</span>'
+        else if (t.motif && MOTIFS[t.motif]) h += '<span class="p2-motif">' + NUM[t.n - 1] + ' ' + MOTIFS[t.motif] + '</span>'
+        if (t.reponse !== null && t.reponse !== undefined) h += '<span class="p2-bonne-titre">La bonne réponse pour ' + NUM[t.n - 1] + '</span><span class="p2-bonne-valeur">' + txt(t.reponse) + '</span>'
+        h += '</div>'
+      })
+      if (pc.attendue) {
+        h += '<div class="p2-titre-petit" style="margin:12px 0 6px">La rédaction attendue</div><div class="p2-attendue">'
+        String(pc.attendue).split('\n').filter(Boolean).forEach(function (l) { h += '<p>' + txt(l) + '</p>' })
+        h += '</div>'
+      }
+      if (pc.explication) h += '<div class="explication">' + expl(pc.explication) + '</div>'
+      h += '</div>'
+    })
+    h += '<div class="p2-boutons">' + bouton('retourResultat()', '← Retour au résultat', 'btn btn-full p2-gros') + '</div>'
+    return h
+  }
+
+  API.init = init
+  API.htmlExercice = htmlExercice
+  API.liste = liste
+  API.incomplets = incomplets
+  API.nonReconnus = nonReconnus
+  API.htmlResultat = htmlResultat
+  API.htmlCorrection = htmlCorrection
+  API.objectif = objectif
+  API.points = points
+  API.etat = function () { return S }
+  API.fermer = function () { S.ouvert = null; S.brouillon = null }
+  // Ces deux actions sont menées par la page (partie2.html).
+  API.voirCorrection = function (pid) { if (opts.voirCorrection) opts.voirCorrection(pid) }
+  API.retourResultat = function () { if (opts.retourResultat) opts.retourResultat() }
+  API._lecture = { nombreLisible: nombreLisible, expressionLisible: expressionLisible, etiquettesLisibles: etiquettesLisibles, segments: segments, angles: angles, mot: mot, titreCourt: titreCourt, uniteApres: uniteApres, messageNombre: messageNombre }
+
+  if (typeof window !== 'undefined') window.ExamenP2 = API
+  if (typeof module !== 'undefined' && module.exports) module.exports = API
+})()
