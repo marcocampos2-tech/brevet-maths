@@ -5,6 +5,7 @@ import { verifierGateEleve } from '../lib/auth-eleve.js'
 import { verifierToken, verifierProf } from '../lib/auth-token.js'
 import { apresBascule, estVerrouille } from '../lib/gating.js'
 import { DUREE_P1_S, DUREE_P1_MS, tirerPartie1, corrigerPartie1, questionPourClient } from '../lib/examen-partie1.js'
+import { DUREE_EXO_S, PLAFOND_EXO_S, tirerExercice, sujetPourClient, corrigerExercice, saisiesDepuisListe, correctionPourClient, resumePourBase } from '../lib/examen-partie2.js'
 
 const ACTIONS_VALIDES = ['demarrer', 'progression', 'reprise', 'enregistrer']
 const DUREE_EXAMEN_MS = 40 * 60 * 1000
@@ -50,7 +51,9 @@ export default async function handler(req, res) {
   // l'ancien examen complet (par défaut). Pour reprise, progression et
   // enregistrer, l'épreuve fait foi telle qu'écrite par 'demarrer' dans
   // examens_progression, jamais telle qu'envoyée par le client.
-  const epreuveDemandee = req.body.epreuve === 'partie1' ? 'partie1' : 'complet'
+  // 'partie2_exo' : Partie 2, « Un exercice » (réservée au compte prof tant que
+  // les écrans ne sont pas prêts). 'partie2' (Partie 2 complète) n'existe pas encore.
+  const epreuveDemandee = ['partie1', 'partie2_exo', 'partie2'].includes(req.body.epreuve) ? req.body.epreuve : 'complet'
 
   console.log('[examen]', action, 'epreuve=' + epreuveDemandee, 'user=' + userId, 'tentative_id=' + (req.body.tentative_id || '-'), 'abandonne=' + (req.body.abandonne === undefined ? '-' : req.body.abandonne))
 
@@ -65,6 +68,8 @@ export default async function handler(req, res) {
       return res.status(403).json({ success: false, code: 'offre_requise', error: "L'examen blanc type Brevet est disponible avec l'offre Accompagné." })
     }
     if (epreuveDemandee === 'partie1') return demarrerPartie1(req, res, userId, SUPA_URL, SUPA_KEY, headers)
+    if (epreuveDemandee === 'partie2_exo') return demarrerPartie2Exo(req, res, userId, SUPA_URL, SUPA_KEY, headers)
+    if (epreuveDemandee === 'partie2') return res.status(400).json({ success: false, code: 'epreuve_indisponible', error: "La Partie 2 complète n'est pas encore disponible." })
     try {
       const parties = [1, 2, 3, 4]
       const pools = {}
@@ -263,6 +268,7 @@ export default async function handler(req, res) {
       const prog = await lireProgression(userId, SUPA_URL, headers)
       if (!prog) return res.status(200).json({ success: true, encours: false })
       if (prog.epreuve === 'partie1') return reprisePartie1(req, res, userId, prog, SUPA_URL, headers)
+      if (prog.epreuve === 'partie2_exo') return reprisePartie2Exo(req, res, userId, prog, SUPA_URL, headers)
 
       const finMs = new Date(prog.heure_fin).getTime()
       const reponsesStockees = Array.isArray(prog.reponses) ? prog.reponses : []
@@ -371,6 +377,7 @@ export default async function handler(req, res) {
       // Épreuve : celle de la ligne de progression ; sans ligne (fail-open), celle
       // du corps.
       if ((prog ? prog.epreuve : epreuveDemandee) === 'partie1') return enregistrerPartie1(req, res, userId, prog, SUPA_URL, headers)
+      if ((prog ? prog.epreuve : epreuveDemandee) === 'partie2_exo') return enregistrerPartie2Exo(req, res, userId, prog, SUPA_URL, headers)
 
       // Le temps est calculé côté serveur à partir de heure_fin quand la
       // ligne de progression est disponible — jamais d'après le
@@ -615,7 +622,7 @@ async function enregistrerExamen({ user_id, email, prenom, score, total, scores_
       client_key: client_key || null,
       tentative_id: tentative_id || null,
       abandonne: !!abandonne,
-      epreuve: epreuve === 'partie1' ? 'partie1' : 'complet'
+      epreuve: ['partie1', 'partie2_exo', 'partie2'].includes(epreuve) ? epreuve : 'complet'
     }
 
     if (abandonne) {
@@ -948,6 +955,218 @@ async function enregistrerPartie1(req, res, userId, prog, SUPA_URL, headers) {
     })
   } catch (e) {
     console.error('[enregistrer][partie1] échec inattendu:', e.message)
+    return res.status(500).json({ error: 'Enregistrement échoué' })
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// EXAMEN BLANC TYPE BREVET — PARTIE 2, « UN EXERCICE » (epreuve 'partie2_exo')
+// ═══════════════════════════════════════════════════════════════
+// Décisions de CM des 20-23/12/2026 : un exercice à rédaction à trous tiré
+// dans examen_p2_exercices, 35 min conseillées SANS rendu automatique, plafond
+// de 1 h (PLAFOND_EXO_S) : au-delà, plus aucune réponse enregistrée et la
+// reprise rend l'exercice avec les réponses déjà saisies. Correction par le
+// serveur seul (barème B, demi-points), logique pure dans lib/examen-partie2.js.
+//
+// Réservée au compte prof tant que les écrans ne sont pas prêts (PR 3) : le
+// prof reçoit les exercices 'actif' et 'brouillon' et peut choisir un exercice
+// par son code (« G7 ») pour les tester un par un.
+//
+// heure_fin (examens_progression) = départ + plafond : les règles existantes
+// (progression refusée après heure_fin + marge, reprise après heure_fin)
+// s'appliquent telles quelles. Le départ se déduit : heure_fin − plafond.
+// reponses = liste [{ partie, n, valeur }] envoyée par le navigateur.
+
+const vuesP2 = memoireQuestionsVues('examen_p2')
+const COLONNES_P2 = 'id,code,theme,sujet,reponses,corrections'
+
+function debutTentativeMs(prog) {
+  return dateUTCms(prog.heure_fin) - PLAFOND_EXO_S * 1000
+}
+
+async function lireExerciceP2(id, SUPA_URL, headers) {
+  const r = await fetch(`${SUPA_URL}/rest/v1/examen_p2_exercices?id=eq.${Number(id)}&select=${COLONNES_P2}`, { headers })
+  if (!r.ok) {
+    console.error('[partie2] lecture de l\'exercice refusée:', r.status, await r.text())
+    throw new Error('Lecture de l\'exercice échouée')
+  }
+  const data = await r.json()
+  if (!Array.isArray(data) || data.length === 0) throw new Error('Exercice introuvable')
+  return data[0]
+}
+
+async function demarrerPartie2Exo(req, res, userId, SUPA_URL, SUPA_KEY, headers) {
+  try {
+    const prof = (await verifierProf(req.body.access_token, SUPA_URL, SUPA_KEY)) === 'ok'
+    if (!prof) return res.status(403).json({ success: false, code: 'reserve_prof', error: "La Partie 2 n'est pas encore disponible." })
+
+    let url = `${SUPA_URL}/rest/v1/examen_p2_exercices?statut=in.(actif,brouillon)&select=${COLONNES_P2}`
+    const code = typeof req.body.code === 'string' && /^[GCFSPV][1-9]$/.test(req.body.code) ? req.body.code : null
+    if (code) url += `&code=eq.${code}`
+    const r = await fetch(url, { headers })
+    if (!r.ok) {
+      console.error('[demarrer][partie2] lecture examen_p2_exercices refusée:', r.status, await r.text())
+      return res.status(500).json({ error: 'Lecture des exercices échouée' })
+    }
+    const pool = await r.json()
+    if (!Array.isArray(pool)) return res.status(500).json({ error: 'Réponse inattendue' })
+    if (pool.length === 0) {
+      return res.status(code ? 404 : 503).json({ success: false, code: code ? 'exercice_introuvable' : 'banque_insuffisante', error: code ? 'Exercice introuvable.' : "La Partie 2 n'est pas encore disponible." })
+    }
+
+    // Mémoire des exercices vus (source 'examen_p2') : fail-open, comme la Partie 1.
+    const diag = { actif: false, raison: 'anonyme' }
+    const contexte = contexteEleve(req.body.access_token)
+    const ctx = contexte.ctx
+    let dejaVus = new Set()
+    if (!ctx) diag.raison = contexte.raison
+    else if (!code) {
+      try {
+        dejaVus = await vuesP2.lire(ctx, pool.map(e => e.id))
+        diag.actif = true
+        diag.raison = 'applique'
+      } catch (e) {
+        diag.raison = 'non_filtre'
+        noterEchec(diag, e)
+        journaliserEchec('[partie2] lecture impossible, tirage non filtré', e)
+      }
+    } else diag.raison = 'choix_prof'
+    const { exercice, reboucle } = tirerExercice(pool, dejaVus)
+    if (diag.actif) {
+      diag.reboucle = reboucle
+      try {
+        if (reboucle) await vuesP2.purger(ctx, pool.map(e => e.id))
+        await vuesP2.marquer(ctx, [exercice.id])
+      } catch (e) {
+        noterEchec(diag, e)
+        journaliserEchec('[partie2] purge ou marquage impossible', e)
+      }
+    }
+
+    // La ligne de progression est indispensable (reprise, remise) : sans elle,
+    // pas de démarrage.
+    const tentativeId = crypto.randomUUID()
+    const debut = Date.now()
+    const heureFin = new Date(debut + PLAFOND_EXO_S * 1000).toISOString()
+    const rProg = await fetch(`${SUPA_URL}/rest/v1/examens_progression?on_conflict=user_id`, {
+      method: 'POST',
+      headers: { ...headers, 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({
+        user_id: userId, tentative_id: tentativeId, epreuve: 'partie2_exo',
+        question_ids: [exercice.id], reponses: [], heure_fin: heureFin, updated_at: new Date().toISOString()
+      })
+    })
+    if (!rProg.ok) {
+      console.error('[examens_progression][partie2] écriture demarrer refusée:', rProg.status, await rProg.text())
+      return res.status(500).json({ error: 'Démarrage impossible' })
+    }
+
+    return res.status(200).json({
+      success: true, epreuve: 'partie2_exo',
+      exercice: sujetPourClient(exercice, tentativeId), tentative_id: tentativeId, vues: diag,
+      heure_debut: new Date(debut).toISOString(), heure_fin: heureFin,
+      duree_conseillee_s: DUREE_EXO_S, plafond_s: PLAFOND_EXO_S, maintenant_serveur: Date.now()
+    })
+  } catch (e) {
+    console.error('[demarrer][partie2] échec inattendu:', e.message)
+    return res.status(500).json({ error: 'Démarrage impossible' })
+  }
+}
+
+// Correction + écriture dans examens_blancs. Renvoie { correction, temps } ou { error }.
+async function corrigerEtEnregistrerP2(userId, prog, exercice, liste, { email, prenom, client_key }) {
+  const resultat = corrigerExercice(exercice, saisiesDepuisListe(liste, exercice))
+  const resume = resumePourBase(exercice, resultat)
+  const temps = Math.max(0, Math.min(PLAFOND_EXO_S, Math.floor((Date.now() - debutTentativeMs(prog)) / 1000)))
+  const ecrit = await enregistrerExamen({
+    user_id: userId, email: email || '', prenom: prenom || '',
+    score: resultat.points, total: resultat.max,
+    scores_themes: resume.scores_themes, questions_ratees: resume.questions_ratees,
+    questions_posees: [exercice.id], temps_secondes: temps,
+    client_key, tentative_id: prog.tentative_id, abandonne: false, epreuve: 'partie2_exo'
+  })
+  if (ecrit.error) return { error: ecrit.error }
+  return { correction: correctionPourClient(exercice, resultat), temps }
+}
+
+async function reprisePartie2Exo(req, res, userId, prog, SUPA_URL, headers) {
+  try {
+    const id = Array.isArray(prog.question_ids) ? prog.question_ids[0] : null
+    if (!id) {
+      console.error('[reprise][partie2] question_ids vide pour la tentative', prog.tentative_id)
+      return res.status(200).json({ success: true, encours: false })
+    }
+    const exercice = await lireExerciceP2(id, SUPA_URL, headers)
+    const stockees = Array.isArray(prog.reponses) ? prog.reponses : []
+
+    if (Date.now() >= dateUTCms(prog.heure_fin)) {
+      // Plafond dépassé pendant l'absence : rendu avec les réponses déjà enregistrées.
+      const c = await corrigerEtEnregistrerP2(userId, prog, exercice, stockees, {})
+      if (c.error) {
+        console.error('[reprise][partie2] soumission automatique échouée:', c.error)
+        return res.status(500).json({ error: 'Enregistrement échoué' })
+      }
+      await supprimerProgression(userId, prog.tentative_id, SUPA_URL, headers)
+      return res.status(200).json({
+        success: true, encours: true, soumisAuto: true, epreuve: 'partie2_exo',
+        tentative_id: prog.tentative_id, exercice: sujetPourClient(exercice, prog.tentative_id),
+        reponses: stockees, correction: c.correction, temps_secondes: c.temps
+      })
+    }
+    return res.status(200).json({
+      success: true, encours: true, epreuve: 'partie2_exo',
+      tentative_id: prog.tentative_id, exercice: sujetPourClient(exercice, prog.tentative_id),
+      reponses: stockees, heure_debut: new Date(debutTentativeMs(prog)).toISOString(), heure_fin: prog.heure_fin,
+      duree_conseillee_s: DUREE_EXO_S, plafond_s: PLAFOND_EXO_S, maintenant_serveur: Date.now()
+    })
+  } catch (e) {
+    console.error('[reprise][partie2] échec inattendu:', e.message)
+    return res.status(500).json({ error: 'Reprise impossible' })
+  }
+}
+
+async function enregistrerPartie2Exo(req, res, userId, prog, SUPA_URL, headers) {
+  try {
+    const { tentative_id, email, prenom, reponses, abandonne, definitif, client_key } = req.body
+    // Sans ligne de progression, l'exercice servi est inconnu : rien à corriger
+    // (déjà rendu, ou tentative remplacée par une autre).
+    if (!prog) return res.status(409).json({ success: false, code: 'tentative_introuvable', error: 'Cette tentative est déjà terminée.' })
+    const id = Array.isArray(prog.question_ids) ? prog.question_ids[0] : null
+    const exercice = await lireExerciceP2(id, SUPA_URL, headers)
+
+    if (abandonne) {
+      const temps = Math.max(0, Math.min(PLAFOND_EXO_S, Math.floor((Date.now() - debutTentativeMs(prog)) / 1000)))
+      const total = exercice.reponses.parties.length
+      const result = await enregistrerExamen({
+        user_id: userId, email: email || '', prenom: prenom || '',
+        score: 0, total, scores_themes: { code: exercice.code, theme: exercice.theme, parties: [] }, questions_ratees: [],
+        questions_posees: [exercice.id], temps_secondes: temps,
+        client_key, tentative_id, abandonne: true, epreuve: 'partie2_exo'
+      })
+      if (result.error) {
+        console.error('[enregistrer][partie2] abandon échoué:', result.error)
+        return res.status(500).json({ error: 'Enregistrement échoué' })
+      }
+      if (definitif) await supprimerProgression(userId, tentative_id, SUPA_URL, headers)
+      return res.status(200).json({ success: true, score: 0, total })
+    }
+
+    if (!Array.isArray(reponses)) return res.status(400).json({ error: 'Réponses manquantes' })
+    // Après le plafond + marge : seules les réponses déjà stockées comptent.
+    const apresLimite = Date.now() > limiteReponsesMs(prog.heure_fin)
+    const liste = apresLimite ? (Array.isArray(prog.reponses) ? prog.reponses : []) : reponses
+    const c = await corrigerEtEnregistrerP2(userId, prog, exercice, liste, { email, prenom, client_key })
+    if (c.error) {
+      console.error('[enregistrer][partie2] remise échouée:', c.error)
+      return res.status(500).json({ error: 'Enregistrement échoué' })
+    }
+    await supprimerProgression(userId, tentative_id, SUPA_URL, headers)
+    return res.status(200).json({
+      success: true, epreuve: 'partie2_exo', correction: c.correction, temps_secondes: c.temps,
+      ...(apresLimite ? { hors_delai: true } : {})
+    })
+  } catch (e) {
+    console.error('[enregistrer][partie2] échec inattendu:', e.message)
     return res.status(500).json({ error: 'Enregistrement échoué' })
   }
 }
