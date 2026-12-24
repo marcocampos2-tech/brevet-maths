@@ -89,7 +89,9 @@ Offre Libre gratuite à vie ; seul Suivi (7,90€/mois) devient payant à l'éch
     - [ ] Supprimer le code de l'ancien examen (`examen.html`, `api/examen.js`, branche `complet` de l'email `brevet-blanc`) avec la conception de la Partie 2, une fois qu'aucune tentative ancien format n'est en cours
     - [ ] Partie 2 : Partie 2 complète (3 exercices, 1 h 40, rendu automatique) ; historique, pages prof et parent et email (« Un exercice » compris) ; activation des 28 exercices en dernier (ouvrir `partie2_exo` aux élèves dans `api/examen.js` et l'entrée de menu `#banniere-partie2` de `quiz.html` en même temps) ; supprimer ensuite les résultats de test `partie2_exo` du compte prof dans `examens_blancs`
     - [ ] Partie 2, à la construction des écrans : tableau de S4 en deux demi-tableaux sous 307 px de large ; renouveler le jeton pendant 1 h 40
-    - [ ] Partie 2, rédaction guidée : après le merge, exécuter `db/examen-p2-contenu.sql` étape par étape puis son contrôle ; ensuite faire G6 au chronomètre (28 trous pour 35 min conseillées)
+    - [ ] Partie 2 : après le merge, exécuter `db/examen-p2-retours.sql` (retours du test de G6 et de F4, 24/12/2026) puis son contrôle
+    - [ ] Partie 2 : bouton « Revoir l'énoncé » sous chaque question de chaque exercice (tableau, figure, données sans quitter la question ; F4 Q5, G6), maquette d'abord
+    - [ ] Partie 2 : décider si « la double distributivité » (C1 Q3, C3 Q4, deux morceaux « la double » + « distributivité ») passe aussi en texte fixe + choix, comme le produit nul le 24/12/2026
     - [ ] Partie 2 : supprimer la table `backup_examen_p2_exercices_20261224` une fois le nouveau contenu essayé en préversion (décision de CM)
     - [ ] Les 180 questions de `examen_questions` (ancien examen) restent non auditées, sans dédoublonnage par énoncé : à supprimer avec le code de l'ancien examen
 12. Stratification par difficulté inopérante dans `api/examen.js` (l. 135-138) — tiers découpés après un mélange complet du pool, tirage aléatoire pur en pratique
