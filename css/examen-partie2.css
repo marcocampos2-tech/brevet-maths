@@ -122,3 +122,13 @@
 .p2-exp { align-self: flex-start; font-size: 20px; font-weight: 600; line-height: 1; margin: 2px 0 0 1px; }
 .p2-op { margin: 0 4px; }
 .p2-construit { gap: 2px; }
+
+/* Étiquettes (rédaction guidée, maquette V_Propriete) */
+.p2-jetons-mots { row-gap: 6px; }
+.p2-jetons-mots .p2-jeton { height: auto; min-height: 32px; padding: 4px 8px; font-family: inherit; font-size: 15px; font-weight: 500; line-height: 1.3; }
+.p2-morceaux { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.p2-morceau { width: auto; flex: 0 1 auto; max-width: 100%; text-align: left; white-space: normal; line-height: 1.3; }
+.p2-morceau-pris { opacity: .35; cursor: default; }
+.p2-vider-ligne { text-align: right; margin: 4px 0 0; }
+.p2-lien { background: none; border: none; padding: 4px 0; color: #8a6416; text-decoration: underline; font-size: 13px; cursor: pointer; }
+.p2-trou-flux { display: inline; min-height: 0; padding: 4px 6px; line-height: 2.2; }
