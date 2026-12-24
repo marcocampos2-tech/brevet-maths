@@ -525,6 +525,7 @@
     h += htmlConsigne(p.consigne)
     if (p.blocs_html) h += '<div class="p2-blocs">' + angles(p.blocs_html) + '</div>'
     if (p.consigne2) h += htmlConsigne(p.consigne2)
+    h += boutonEnonce(p)
     h += '<div class="p2-redaction">'
     var vus = {}
     p.lignes.forEach(function (ligne) {
@@ -561,6 +562,50 @@
       })
     })
   }
+  // ── « Revoir l'énoncé » (maquette du 24/12/2026) ──────────────
+  // Sous chaque question à partir de la 2e, avant la rédaction, si l'énoncé de
+  // l'exercice porte des données : une figure, un tableau, une image ou un nombre.
+  // G8 et S4 n'ont qu'une phrase d'introduction (tout est dans les questions). Le bouton
+  // ouvre une feuille par-dessus la question : la place de l'élève, le trou
+  // ouvert et le chrono ne bougent pas.
+  var ICONE_ENONCE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12l4 4v12H4z"/><path d="M8 10h8M8 14h8M8 18h5"/></svg>'
+  function avecEnonce() {
+    var h = String(S.exo.enonce_html || '')
+    return /<(svg|table|img)\b/i.test(h) || /\d/.test(h.replace(/<[^>]*>/g, ''))
+  }
+  function boutonEnonce(p) {
+    if (S.exo.parties.indexOf(p) < 1 || !avecEnonce()) return ''
+    return '<button type="button" class="p2-revoir" id="p2-revoir-' + esc(p.id) + '" onclick="ExamenP2.ouvrirEnonce(this.id)">' + ICONE_ENONCE + 'Revoir l\'énoncé</button>'
+  }
+  function feuilleOuverte() { return typeof document !== 'undefined' && !!document.getElementById('p2-feuille') }
+  function ouvrirEnonce(depuis) {
+    if (typeof document === 'undefined' || feuilleOuverte() || !avecEnonce()) return
+    S.retourEnonce = depuis || null
+    var f = document.createElement('div')
+    f.id = 'p2-feuille'
+    f.className = 'p2-feuille-fond'
+    f.innerHTML = '<div class="p2-feuille" role="dialog" aria-modal="true" aria-labelledby="p2-feuille-titre">' +
+      '<div class="p2-feuille-poignee" aria-hidden="true"></div>' +
+      '<div class="p2-feuille-tete"><span class="p2-feuille-titre" id="p2-feuille-titre">Énoncé de l\'exercice</span>' +
+      '<button type="button" class="p2-feuille-fermer" onclick="ExamenP2.fermerEnonce()">Revenir à la question</button></div>' +
+      '<div class="p2-feuille-corps p2-enonce-html">' + angles(S.exo.enonce_html) + '</div></div>'
+    // Toucher la zone grisée ferme aussi la feuille.
+    f.addEventListener('click', function (ev) { if (ev.target === f) fermerEnonce() })
+    document.body.appendChild(f)
+    document.body.classList.add('p2-sans-defil')
+    var b = f.querySelector('.p2-feuille-fermer')
+    if (b) b.focus({ preventScroll: true })
+  }
+  function fermerEnonce() {
+    if (!feuilleOuverte()) return
+    var f = document.getElementById('p2-feuille')
+    f.parentNode.removeChild(f)
+    document.body.classList.remove('p2-sans-defil')
+    var b = S.retourEnonce && document.getElementById(S.retourEnonce)
+    if (b) b.focus({ preventScroll: true })
+    S.retourEnonce = null
+  }
+
   function htmlExercice() {
     var h = '<div class="card p2-enonce"><div class="p2-entete"><span class="p2-titre">Exercice</span><span class="p2-petit">' + S.exo.parties.length + ' question' + (S.exo.parties.length > 1 ? 's' : '') + '</span></div>'
     h += '<div class="p2-enonce-html">' + angles(S.exo.enonce_html) + '</div>'
@@ -679,7 +724,8 @@
     },
     // Clavier physique (ordinateur) pour une expression ouverte.
     touche: function (ev) {
-      if (!S || !S.ouvert || !peut()) return false
+      // Feuille de l'énoncé ouverte : le clavier ne tape rien dans le trou caché derrière.
+      if (!S || !S.ouvert || !peut() || feuilleOuverte()) return false
       var t = trou(S.ouvert.partie, S.ouvert.n)
       if (!t || t.saisie.type !== 'expression') return false
       var k = ev.key, pid = S.ouvert.partie, n = S.ouvert.n
@@ -695,6 +741,7 @@
   }
   if (typeof document !== 'undefined') {
     document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && feuilleOuverte()) { fermerEnonce(); ev.preventDefault(); return }
       var cible = ev.target && ev.target.tagName
       if (cible === 'INPUT' || cible === 'TEXTAREA' || cible === 'SELECT' || ev.ctrlKey || ev.metaKey || ev.altKey) return
       if (API.touche(ev)) ev.preventDefault()
@@ -818,6 +865,8 @@
 
   API.init = init
   API.htmlExercice = htmlExercice
+  API.ouvrirEnonce = ouvrirEnonce
+  API.fermerEnonce = fermerEnonce
   API.liste = liste
   API.incomplets = incomplets
   API.nonReconnus = nonReconnus

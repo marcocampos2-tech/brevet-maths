@@ -158,3 +158,15 @@
 .p2-fraction-ligne { gap: 6px; }
 .p2-fraction-ligne .p2-ok { min-width: 60px; }
 .p2-fraction-ligne .p2-frac-signe-saisie { min-width: 12px; font-size: 22px; }
+
+/* « Revoir l'énoncé » : bouton sous la question, feuille par-dessus (maquette du 24/12/2026) */
+.p2-revoir { align-self: flex-start; width: auto; max-width: 100%; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; margin: 0 0 10px; border: 1px solid #c7d2fe; border-radius: 18px; background: #eef2ff; color: #3730a3; font-family: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.p2-revoir svg { flex: none; }
+.p2-feuille-fond { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: flex-end; justify-content: center; background: rgba(20, 20, 20, .38); }
+.p2-feuille { width: 100%; max-width: 680px; max-height: 78vh; display: flex; flex-direction: column; background: #fff; border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgba(0, 0, 0, .18); }
+.p2-feuille-poignee { align-self: center; width: 40px; height: 4px; margin: 8px 0 2px; border-radius: 2px; background: #d0d0c8; }
+.p2-feuille-tete { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 16px 10px; border-bottom: 1px solid #e8e8e4; }
+.p2-feuille-titre { font-size: 15px; font-weight: 700; }
+.p2-feuille-fermer { min-height: 44px; padding: 0 14px; border: none; border-radius: 8px; background: #1a1a1a; color: #fff; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.p2-feuille-corps { padding: 12px 16px 18px; overflow: auto; -webkit-overflow-scrolling: touch; overflow-wrap: break-word; }
+.p2-sans-defil { overflow: hidden; }
