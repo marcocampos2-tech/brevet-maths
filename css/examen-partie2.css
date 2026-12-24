@@ -113,7 +113,7 @@
 .p2-prof { margin-top: 22px; padding: 12px 14px; border: 1px dashed #b9b2a4; border-radius: 10px; background: #fff; }
 .p2-prof select { width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid #d0d0c8; border-radius: 8px; background: #fff; font-family: inherit; font-size: 15px; }
 .p2-colle { white-space: nowrap; }
-.p2-colle .p2-trou, .p2-colle .p2-rappel { white-space: normal; }
+.p2-colle .p2-trou { white-space: normal; }
 
 /* Ergonomie de la saisie (maquettes V_*, 23/12/2026) */
 .p2-mot { font-size: 12px; font-weight: 500; color: #8a8478; }
@@ -132,3 +132,29 @@
 .p2-vider-ligne { text-align: right; margin: 4px 0 0; }
 .p2-lien { background: none; border: none; padding: 4px 0; color: #8a6416; text-decoration: underline; font-size: 13px; cursor: pointer; }
 .p2-trou-flux { display: inline; min-height: 0; padding: 4px 6px; line-height: 2.2; }
+
+/* Retours du test de G6 et de F4 (24/12/2026) */
+/* Fractions en hauteur, comme sur papier ; le « − » devant la barre. */
+.p2-frac { display: inline-flex; align-items: center; vertical-align: middle; line-height: 1.15; margin: 0 1px; white-space: nowrap; }
+.p2-frac-signe { margin-right: 2px; }
+.p2-frac-corps { display: inline-flex; flex-direction: column; align-items: stretch; text-align: center; }
+.p2-frac-num, .p2-frac-den { padding: 0 3px; font-size: .92em; }
+.p2-frac-den { border-top: 1.5px solid currentColor; }
+.p2-trou .p2-frac, .p2-cor-trou .p2-frac { margin: 3px 1px; }
+.p2-cor-trou { vertical-align: middle; }
+.p2-frac-signe-saisie { min-width: 14px; font-size: 24px; font-weight: 600; text-align: center; }
+.p2-insec { white-space: nowrap; }
+/* Une propriété longue, dans la correction : elle coule dans la ligne et le point la suit. */
+.p2-cor-flux { display: inline; padding: 3px 6px; line-height: 2.1; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.p2-colle .p2-cor-trou, .p2-colle .p2-val { white-space: normal; }
+/* Filet de sécurité : un calcul insécable trop long se coupe plutôt que de déborder. */
+.p2-redaction, .p2-relire, .p2-attendue, .p2-bonne-valeur, .explication { overflow-wrap: break-word; }
+/* « Crayon, brouillon et calculatrice » */
+.p2-crayon { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; margin-bottom: 12px; border: 1px solid #c7d2fe; border-radius: 10px; background: #eef2ff; color: #1e1b4b; font-size: 14.5px; line-height: 1.5; }
+.p2-crayon svg { flex: none; margin-top: 2px; color: #3730a3; }
+.p2-crayon-court { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 13px; color: #3730a3; }
+.p2-crayon-court svg { flex: none; }
+/* Panneau de fraction avec le bouton ± et le « − » : il tient dans 390 px. */
+.p2-fraction-ligne { gap: 6px; }
+.p2-fraction-ligne .p2-ok { min-width: 60px; }
+.p2-fraction-ligne .p2-frac-signe-saisie { min-width: 12px; font-size: 22px; }
