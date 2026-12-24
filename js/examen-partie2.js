@@ -31,7 +31,9 @@
     forme: 'Pas sous la forme demandée',
     sens: 'Égalité dans le mauvais sens',
     plage: 'Hors de la plage de lecture',
-    doublon: 'Deux fois la même valeur'
+    doublon: 'Deux fois la même valeur',
+    operation: 'Le calcul n\'utilise pas les opérations attendues',
+    inconnue: 'L\'égalité ne permet pas de calculer la longueur cherchée'
   }
 
   function esc(s) {
@@ -120,6 +122,28 @@
     return j.every(function (x, k) { return k % 2 ? x === '×' : /^\d+$/.test(x) })
   }
 
+  // Calcul construit (mode « calcul ») : même grammaire que evaluerCalcul
+  // (lib/examen-partie2.js) : nombre [² ³]… (op nombre [² ³]…)…, parenthèses.
+  function calculLisible(liste) {
+    var j = (liste || []).map(function (x) { return String(x).trim() }), p = 0
+    var OP = { '×': 1, '*': 1, '÷': 1, '/': 1, '+': 1, '−': 1, '-': 1 }
+    function prim() {
+      var t = j[p]
+      if (t === undefined) return false
+      if (t === '(') { p++; if (!somme() || j[p] !== ')') return false; p++ }
+      else if (/^\d+(?:[.,]\d+)?$/.test(t)) p++
+      else return false
+      while (j[p] === '²' || j[p] === '³') p++
+      return true
+    }
+    function somme() {
+      if (!prim()) return false
+      while (OP[j[p]]) { p++; if (!prim()) return false }
+      return true
+    }
+    return j.length > 0 && somme() && p === j.length
+  }
+
   // ── État ───────────────────────────────────────────────────────
   var S = null
   var opts = {}
@@ -142,7 +166,7 @@
       case 'fraction': return v && String(v.num || '').trim() !== '' && String(v.den || '').trim() !== ''
       case 'pythagore': return v && v.hyp && v.cotes && v.cotes[0] && v.cotes[1]
       case 'rapport': return v && v.num && v.den
-      case 'formule': case 'decomposition': return Array.isArray(v) && v.length > 0
+      case 'formule': case 'decomposition': case 'etiquettes': return Array.isArray(v) && v.length > 0
       default: return String(v).trim() !== ''
     }
   }
@@ -152,6 +176,7 @@
       case 'fraction': return /^[-+−]?\d+$/.test(String(v.num).trim()) && /^\d*[1-9]\d*$/.test(String(v.den).trim())
       case 'expression': return expressionLisible(v)
       case 'formule': case 'decomposition': return etiquettesLisibles(t.saisie.type, v)
+      case 'etiquettes': return t.saisie.mode === 'calcul' ? calculLisible(v) : true
       default: return true
     }
   }
@@ -185,6 +210,7 @@
       case 'rapport': return v ? (v.num || '□') + ' / ' + (v.den || '□') : ''
       case 'formule': return (v || []).join('')
       case 'decomposition': return (v || []).join(' ')
+      case 'etiquettes': return (v || []).join(' ')
     }
     return String(v)
   }
@@ -227,6 +253,9 @@
   // (« La propriété utilisée » → « propriété ») ; sinon « choix ».
   var MOTS = { nombre: 'nombre', fraction: 'fraction', expression: 'expression', pythagore: 'égalité', rapport: 'fraction', formule: 'formule', decomposition: 'décomposition' }
   function mot(t) {
+    // Étiquettes : « propriété », « série », « ligne »… donné par le sujet
+    // (saisie.mot) ; sinon « calcul » ou « propriété » selon le mode.
+    if (t.saisie.type === 'etiquettes') return t.saisie.mot || (t.saisie.mode === 'calcul' ? 'calcul' : 'propriété')
     if (t.saisie.type !== 'choix') return MOTS[t.saisie.type] || ''
     var ti = String(t.titre || '').trim()
     if (/^compar/i.test(ti)) return 'comparaison'
@@ -261,6 +290,8 @@
       case 'expression': return 'Touche les signes du clavier ci-dessous. Pas de signe × devant une parenthèse : 3(x\u00a0+\u00a01).'
       case 'pythagore': return 'Touche les longueurs. Commence par le plus grand côté.'
       case 'rapport': return 'Touche les longueurs : celle du haut, puis celle du bas.'
+      case 'etiquettes':
+        return t.saisie.mode === 'calcul' ? 'Touche les nombres et les signes pour écrire ton calcul.' : 'Touche les morceaux dans l\'ordre. Un morceau ne sert qu\'une fois.'
       default: return 'Touche les étiquettes dans l\'ordre.'
     }
   }
@@ -361,6 +392,29 @@
         h += '</div>' + bouton('valider(' + a + ')', 'OK', 'p2-ok p2-ok-large')
         break
       }
+      case 'etiquettes': {
+        // Maquette V_Propriete : la zone de construction, ⌫ et « Effacer »,
+        // puis les étiquettes (par leur rang : un morceau peut contenir une
+        // apostrophe, « d'un triangle », qui casserait une chaîne dans onclick).
+        var le = Array.isArray(v) ? v : [], calc = t.saisie.mode === 'calcul'
+        h += '<div class="p2-jetons-ligne"><div class="p2-jetons' + (calc ? '' : ' p2-jetons-mots') + '">' + (le.length ? le.map(function (j) { return '<span class="p2-jeton">' + txt(j) + '</span>' }).join('') : '<span class="p2-gris">…</span>') + '</div>' +
+          bouton('effacer(' + a + ')', '⌫', 'p2-touche p2-efface', 'Retirer la dernière étiquette') + '</div>'
+        if (le.length) h += '<div class="p2-vider-ligne">' + bouton('vider(' + a + ')', 'Effacer tout', 'p2-lien') + '</div>'
+        if (calc && le.length && !calculLisible(le)) h += '<div class="p2-non-reconnu">Calcul non reconnu : vérifie l\'ordre des nombres et des signes.</div>'
+        var restants = {}
+        if (!calc) {
+          t.saisie.etiquettes.forEach(function (x) { restants[x] = (restants[x] || 0) + 1 })
+          le.forEach(function (x) { if (restants[x]) restants[x]-- })
+        }
+        h += calc ? '<div class="p2-choix-grille" style="grid-template-columns:repeat(5,minmax(0,1fr))">' : '<div class="p2-morceaux">'
+        t.saisie.etiquettes.forEach(function (x, k) {
+          var pris = !calc && !restants[x]
+          if (!calc && !pris) restants[x]--
+          h += '<button type="button" class="p2-choix' + (calc ? ' p2-mono' : ' p2-morceau') + (pris ? ' p2-morceau-pris' : '') + '"' + (pris ? ' disabled' : '') + ' onclick="ExamenP2.poserEtiquette(' + a + ',' + k + ')">' + txt(x) + '</button>'
+        })
+        h += '</div>' + bouton('valider(' + a + ')', 'OK', 'p2-ok p2-ok-large')
+        break
+      }
       case 'formule': case 'decomposition': {
         var l = Array.isArray(v) ? v : []
         h += '<div class="p2-jetons-ligne"><div class="p2-jetons">' + (l.length ? l.map(function (j) { return '<span class="p2-jeton">' + esc(j) + '</span>' }).join('') : '<span class="p2-gris">…</span>') + '</div>' +
@@ -387,7 +441,14 @@
     var plein = rempli(t, v)
     var cls = 'p2-trou' + (ouvert ? ' p2-trou-ouvert' : (plein ? ' p2-trou-plein' : ' p2-trou-vide')) + (plein && !ouvert && !lisible(t, v) ? ' p2-trou-illisible' : '')
     var contenu = plein && !ouvert ? (t.saisie.type === 'expression' ? exprHtml(v) : txt(affiche(t, v))) : '<span class="p2-mot">' + esc(mot(t)) + '</span>'
-    return '<button type="button" id="p2-trou-' + p.id + '-' + t.n + '" class="' + cls + '" onclick="ExamenP2.ouvrir(' + arg(p, t) + ')" aria-label="Trou ' + t.n + (plein ? ', réponse ' + txt(affiche(t, v)) : ', vide') + '">' + NUM[t.n - 1] + ' ' + contenu + '</button>'
+    var aria = 'Trou ' + t.n + (plein ? ', réponse ' + txt(affiche(t, v)) : ', vide')
+    // Phrase ou calcul en étiquettes, rempli : le trou suit le texte d'une ligne
+    // à l'autre (un bouton resterait un bloc de plusieurs lignes, avec la « ( »
+    // seule à gauche). Élément « span » pour pouvoir couler dans la ligne.
+    if (plein && !ouvert && t.saisie.type === 'etiquettes') {
+      return '<span role="button" tabindex="0" id="p2-trou-' + p.id + '-' + t.n + '" class="' + cls + ' p2-trou-flux" onclick="ExamenP2.ouvrir(' + arg(p, t) + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}" aria-label="' + aria + '">' + NUM[t.n - 1] + ' ' + contenu + '</span>'
+    }
+    return '<button type="button" id="p2-trou-' + p.id + '-' + t.n + '" class="' + cls + '" onclick="ExamenP2.ouvrir(' + arg(p, t) + ')" aria-label="' + aria + '">' + NUM[t.n - 1] + ' ' + contenu + '</button>'
   }
   function htmlPartie(p) {
     var h = '<div class="card p2-partie" id="p2-partie-' + esc(p.id) + '">'
@@ -501,6 +562,20 @@
       else { var l = Array.isArray(v) ? v.slice(0, -1) : []; poser(pid, n, l.length ? l : undefined) }
       rafraichir()
     },
+    // Étiquette posée par son rang dans la liste du sujet ; en mode « suite »,
+    // un morceau ne sert pas plus de fois qu'il n'apparaît dans la liste.
+    poserEtiquette: function (pid, n, k) {
+      if (!peut()) return
+      var t = trou(pid, n), x = t && t.saisie.etiquettes[k]
+      if (x === undefined) return
+      var l = Array.isArray(S.vals[pid][n]) ? S.vals[pid][n].slice() : []
+      if (t.saisie.mode !== 'calcul') {
+        var dispo = t.saisie.etiquettes.filter(function (y) { return y === x }).length
+        if (l.filter(function (y) { return y === x }).length >= dispo) return
+      }
+      l.push(x); poser(pid, n, l); rafraichir()
+    },
+    vider: function (pid, n) { if (!peut()) return; poser(pid, n, undefined); rafraichir() },
     choisirCase: function (pid, n, k) { var b = brouillon(partie(pid), trou(pid, n)); b.case = k; rafraichir() },
     segment: function (pid, n, s) {
       if (!peut()) return
@@ -684,7 +759,7 @@
   // Ces deux actions sont menées par la page (partie2.html).
   API.voirCorrection = function (pid) { if (opts.voirCorrection) opts.voirCorrection(pid) }
   API.retourResultat = function () { if (opts.retourResultat) opts.retourResultat() }
-  API._lecture = { nombreLisible: nombreLisible, expressionLisible: expressionLisible, etiquettesLisibles: etiquettesLisibles, segments: segments, angles: angles, mot: mot, titreCourt: titreCourt, uniteApres: uniteApres, messageNombre: messageNombre }
+  API._lecture = { nombreLisible: nombreLisible, expressionLisible: expressionLisible, etiquettesLisibles: etiquettesLisibles, calculLisible: calculLisible, segments: segments, angles: angles, mot: mot, titreCourt: titreCourt, uniteApres: uniteApres, messageNombre: messageNombre }
 
   if (typeof window !== 'undefined') window.ExamenP2 = API
   if (typeof module !== 'undefined' && module.exports) module.exports = API
