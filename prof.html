@@ -2853,8 +2853,9 @@ function render() {
         :p1?'<span class="badge badge-p1">Partie 1</span>':'<span class="badge badge-ancien">Ancien</span>'
       const scoreCell=e.abandonne?'<span style="color:#999">Abandonné</span>':(p1||p2)?'<strong>'+escHtml(scoreExamTxt(e))+'</strong>':'<strong>'+escHtml(e.score)+'/20</strong> <span style="font-size:11px;color:'+(p>=50?'#2F9E5C':'#9E2B25')+'">'+p+'%</span>'
       const mentionCell=e.abandonne?'':(p1||p2)?badgeRepereP1(e):mentionBadge(p)
-      h+='<tr><td style="font-size:12px;color:#999">'+dateStr(e.created_at)+'</td><td><strong>'+escHtml(nom)+'</strong></td><td>'+epreuveCell+'</td>'
-      h+='<td>'+scoreCell+'</td><td>'+mentionCell+'</td><td style="font-size:12px;white-space:nowrap">'+fmt(mins,secs)+depassementP2(e)+'</td>'
+      // Date, score et repère sur une ligne, « Détail » large (25/12/2026 : le texte s'étalait sur 6 lignes).
+      h+='<tr><td style="font-size:12px;color:#999;white-space:nowrap">'+dateStr(e.created_at)+'</td><td><strong>'+escHtml(nom)+'</strong></td><td>'+epreuveCell+'</td>'
+      h+='<td style="white-space:nowrap">'+scoreCell+'</td><td>'+mentionCell+'</td><td style="font-size:12px;white-space:nowrap">'+fmt(mins,secs)+depassementP2(e)+'</td>'
       // Une seule colonne « Détail » (24/12/2026) : les 4 colonnes de domaine ne valaient que pour l'ancien examen.
       let detail
       if (e.abandonne) detail='<span style="color:#999">—</span>'
@@ -2869,7 +2870,7 @@ function render() {
       } else {
         detail=escHtml('Nombres '+sc.nombres+' · Organisation '+sc.stats+' · Géométrie '+sc.geo+' · Grandeurs '+sc.grandeurs)
       }
-      h+='<td style="font-size:12px">'+detail+'</td></tr>'
+      h+='<td style="font-size:12px;min-width:340px">'+detail+'</td></tr>'
     })
     h+='</tbody></table></div>'
   }
