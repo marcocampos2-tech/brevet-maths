@@ -147,6 +147,7 @@ nav { display: flex; justify-content: space-between; align-items: center; paddin
 .examen-ancien { font-weight: 400; color: var(--muted); }
 .examen-coche { color: var(--vert); }
 .examen-legende { font-size: 12px; color: var(--muted); margin-top: 12px; line-height: 1.45; }
+.examen-legende b { font-weight: 600; }
 </style>
 <link rel="stylesheet" href="/css/niveaux.css?v=5">
 </head>
@@ -288,7 +289,7 @@ nav { display: flex; justify-content: space-between; align-items: center; paddin
 <script src="/js/catalogue.js?v=3"></script>
 <script src="/js/niveaux.js?v=9"></script>
 <script src="/js/prenom.js?v=1"></script>
-<script src="/js/examen-repere.js?v=1"></script>
+<script src="/js/examen-repere.js?v=2"></script>
 <script src="/js/bilan-pdf.js?v=2"></script>
 <script src="/js/simulation-bascule.js?v=1"></script>
 <script>
@@ -464,30 +465,44 @@ async function chargerExamensBlancs(uid) {
   }
 
   const { data, error } = await sb.from('examens_blancs')
-    .select('created_at, score, total, abandonne, epreuve')
+    .select('created_at, score, total, abandonne, epreuve, scores_themes')
     .eq('user_id', uid)
     .order('created_at', { ascending: false })
 
   if (error || !data || data.length === 0) { zone.innerHTML = ''; return }
 
+  // Le thème de la Partie 2 vient de la base : échappé avant d'entrer dans innerHTML.
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
   const lignes = data.map(e => {
     const date = new Date(e.created_at).toLocaleDateString('fr-FR')
     if (e.abandonne) {
       return `<div class="examen-ligne examen-ligne-abandon"><span class="examen-ligne-date">${date}</span><span class="examen-ligne-score">Abandonné</span></div>`
     }
-    // Partie 1 (16/12/2026) : « 7 bonnes réponses sur 9 », ✓ quand l'objectif
-    // est atteint (au moins 7, règle de js/examen-repere.js) ; l'ancien examen
-    // garde son score, marqué « ancien format ». Valeurs numériques seulement.
+    // Partie 1 (16/12/2026) : « Partie 1 · 7 bonnes réponses sur 9 », ✓ quand
+    // l'objectif est atteint (au moins 7, règle de js/examen-repere.js).
+    // Partie 2 (24/12/2026) : « Partie 2 · un exercice de géométrie » puis
+    // « 2,5 points sur 4 » (thème en clair, jamais le code ; score jamais
+    // arrondi), ✓ à 70 % des points. L'ancien examen garde son score, marqué
+    // « ancien format ». Le thème est échappé (esc), le reste est numérique.
     const r = ExamenRepere.resume(e)
-    const score = r.partie1
-      ? `${r.texte}${r.reussi ? ' <span class="examen-coche">✓</span>' : ''}`
-      : `${r.texte} <span class="examen-ancien">· ancien format</span>`
+    const coche = r.reussi ? ' <span class="examen-coche">✓</span>' : ''
+    const theme = r.theme ? r.theme.charAt(0).toLowerCase() + r.theme.slice(1) : ''
+    const score = r.partie2
+      ? `Partie 2 · <span class="examen-ancien">${theme ? 'un exercice de ' + esc(theme) : 'un exercice'}</span><br>${r.texte}${coche}`
+      : r.partie1
+        ? `Partie 1 · ${r.texte}${coche}`
+        : `${r.texte} <span class="examen-ancien">· ancien format</span>`
     return `<div class="examen-ligne"><span class="examen-ligne-date">${date}</span><span class="examen-ligne-score">${score}</span></div>`
   }).join('')
 
+  // Légende : seulement pour les épreuves présentes dans la liste.
   const avecP1 = data.some(e => !e.abandonne && ExamenRepere.estPartie1(e))
-  const legende = avecP1
-    ? `<div class="examen-legende"><span class="examen-coche">✓</span> = objectif atteint : au moins ${ExamenRepere.minimumReussi(9)} bonnes réponses sur 9 (9 questions courtes en 20 minutes, sur le modèle de la Partie 1 du Brevet 2027).</div>`
+  const avecP2 = data.some(e => !e.abandonne && ExamenRepere.estPartie2(e))
+  const lignesLegende = []
+  if (avecP1) lignesLegende.push(`<b>Partie 1</b> : 9 questions courtes en 20 minutes ; objectif : au moins ${ExamenRepere.minimumReussi(9)} bonnes réponses sur 9.`)
+  if (avecP2) lignesLegende.push('<b>Partie 2</b> : un exercice de raisonnement rédigé, 35 minutes conseillées ; objectif : au moins 70 % des points.')
+  const legende = lignesLegende.length
+    ? `<div class="examen-legende"><span class="examen-coche">✓</span> = objectif atteint.<br>${lignesLegende.join('<br>')}</div>`
     : ''
   zone.innerHTML = `<div class="card"><div class="card-titre">Examen blanc type Brevet</div>${lignes}${legende}</div>`
 }
