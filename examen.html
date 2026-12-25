@@ -14,7 +14,7 @@
 <script src="/js/figure-script.js?v=2"></script>
 <script src="/js/figure-grille.js?v=1"></script>
 <script src="/js/figure-geo.js?v=1"></script>
-<script src="/js/examen-repere.js?v=1"></script>
+<script src="/js/examen-repere.js?v=2"></script>
 <script src="/js/examen-partie1.js?v=2"></script>
 <link rel="stylesheet" href="/css/exposants.css?v=1">
 <link rel="stylesheet" href="/css/explication.css?v=1">
@@ -1179,14 +1179,15 @@ async function renderIntro() {
   // Verrouillé : écran cadenas, sans lire examens_blancs ni proposer de démarrage.
   if(examenVerrouille){afficherExamenReserve();return}
   if(p1Disponible()){
+    // Partie 1 et ancien examen seulement : la Partie 2 a son propre historique (partie2.html, 24/12/2026).
     const {data:histP1}=await sb.from('examens_blancs')
-      .select('created_at,score,total,epreuve').eq('user_id',user.id).eq('abandonne',false)
+      .select('created_at,score,total,epreuve').eq('user_id',user.id).eq('abandonne',false).in('epreuve',['partie1','complet'])
       .order('created_at',{ascending:false}).limit(5)
     document.getElementById('main-area').innerHTML=ExamenP1.htmlIntro(histP1||[])
     return
   }
   const {data:historique}=await sb.from('examens_blancs')
-    .select('*').eq('user_id',user.id).eq('abandonne',false)
+    .select('*').eq('user_id',user.id).eq('abandonne',false).eq('epreuve','complet')
     .order('created_at',{ascending:false}).limit(5)
   let historiqueHTML=''
   if(historique&&historique.length>0){

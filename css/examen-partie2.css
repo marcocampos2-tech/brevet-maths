@@ -170,3 +170,11 @@
 .p2-feuille-fermer { min-height: 44px; padding: 0 14px; border: none; border-radius: 8px; background: #1a1a1a; color: #fff; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .p2-feuille-corps { padding: 12px 16px 18px; overflow: auto; -webkit-overflow-scrolling: touch; overflow-wrap: break-word; }
 .p2-sans-defil { overflow: hidden; }
+
+/* « Mes derniers exercices » de l'accueil (24/12/2026), comme l'historique de la Partie 1. */
+.p2-histo { padding: 14px 16px; }
+.p2-histo-titre { font-size: 13px; font-weight: 600; color: #1a1a1a; margin-bottom: 4px; }
+.p2-histo-ligne { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #f0f0ec; font-size: 13px; }
+.p2-histo-ligne:last-child { border-bottom: 0; padding-bottom: 2px; }
+.p2-histo-ligne > span:last-child { text-align: right; }
+.p2-histo-coche { color: #16a34a; font-weight: 700; }

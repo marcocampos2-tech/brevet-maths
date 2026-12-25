@@ -8,6 +8,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/js/exposants.js?v=1"></script>
 <script src="/js/explication.js?v=1"></script>
+<script src="/js/examen-repere.js?v=2"></script>
 <script src="/js/examen-partie2.js?v=1"></script>
 <link rel="stylesheet" href="/css/explication.css?v=1">
 <link rel="stylesheet" href="/css/examen-partie2.css?v=1">
@@ -120,7 +121,7 @@ function afficherIntro(){
   if(estProf){
     prof='<div class="p2-prof"><div style="font-size:12px;font-weight:700;color:#6b6558;margin-bottom:6px">COMPTE PROF SEULEMENT (tests)</div><label for="choix-code" style="display:block;font-size:13px;color:#444;margin-bottom:6px">Exercice à lancer</label><select id="choix-code"><option value="">Au hasard</option>'+CODES.map(function(c){return '<option value="'+c+'">'+c+'</option>'}).join('')+'</select><div class="p2-petit" style="margin-top:6px">Les élèves ne voient pas ce cadre.</div></div>'
   }
-  main('<h1>Examen blanc type Brevet</h1><p style="font-size:15px;color:#444;margin-bottom:16px">Partie 2 · Un exercice</p>'+
+  main('<h1>Examen blanc type Brevet</h1><p style="font-size:15px;color:#444;margin-bottom:16px">Partie 2 · Un exercice</p><div id="p2-historique"></div>'+
     '<div class="p2-chiffres"><div class="p2-chiffre"><strong>1</strong><span>exercice</span></div><div class="p2-chiffre"><strong>35 min</strong><span>conseillées</span></div><div class="p2-chiffre"><strong>✓</strong><span>calculatrice</span></div></div>'+
     '<div class="card"><div class="p2-titre" style="margin-bottom:8px">Comment ça se passe</div>'+
     '<div class="p2-crayon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/><path d="M14 6l3 3"/></svg><div><b>Prends ton crayon, une feuille de brouillon et ta calculatrice.</b> Fais tes calculs à côté, puis écris ici tes réponses.</div></div><div class="p2-liste">'+
@@ -132,6 +133,29 @@ function afficherIntro(){
     '<div class="card"><div class="p2-titre-petit" style="margin-bottom:6px">Comment c\'est compté</div><div style="font-size:14px;line-height:1.5;color:#333">Chaque question vaut 1 point : ½ point pour le raisonnement, ½ point pour le résultat. Objectif : au moins 70 % des points, comme pour la Partie 1 et le quiz.</div></div>'+
     '<button class="btn btn-primary btn-full p2-gros" style="font-size:16px" onclick="demarrer()">Commencer · le chrono démarre</button>'+
     '<p class="p2-petit" style="text-align:center;margin-top:8px">Le jour du Brevet, la Partie 2 compte 3 exercices en 1 h 40.</p>'+prof)
+  chargerHistorique()
+}
+
+// « Mes derniers exercices » (24/12/2026) : les 5 derniers exercices rendus
+// (abandons exclus), en haut de l'accueil ; rien tant qu'aucun n'est rendu, ni
+// si la lecture échoue. Score et repère par js/examen-repere.js (70 % des points).
+async function chargerHistorique(){
+  let data=null
+  try{
+    const r=await sb.from('examens_blancs').select('created_at,score,total,scores_themes,epreuve')
+      .eq('user_id',user.id).eq('abandonne',false).eq('epreuve','partie2_exo')
+      .order('created_at',{ascending:false}).limit(5)
+    data=r&&r.data
+  }catch(e){console.log('[historique] lecture impossible :',e.message)}
+  const zone=document.getElementById('p2-historique')
+  if(!zone||!Array.isArray(data)||!data.length)return
+  const R=window.ExamenRepere
+  const echap=function(t){return String(t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  zone.innerHTML='<div class="card p2-histo"><div class="p2-histo-titre">📊 Mes derniers exercices :</div>'+data.map(function(e){
+    const theme=R.themeP2(e)
+    return '<div class="p2-histo-ligne"><span>'+echap(new Date(e.created_at).toLocaleDateString('fr-FR'))+'</span><span><strong>'+echap(R.points(e.score))+' / '+echap(Number(e.total)||0)+' points</strong>'+
+      (theme?' · '+echap(theme):'')+(R.estReussiPoints(e.score,e.total)?' <span class="p2-histo-coche" aria-label="objectif atteint">✓</span>':'')+'</span></div>'
+  }).join('')+'</div>'
 }
 
 async function demarrer(){
