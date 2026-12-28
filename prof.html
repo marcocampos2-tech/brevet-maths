@@ -276,7 +276,7 @@ nav { display: flex; justify-content: space-between; align-items: center; paddin
 <script src="/js/catalogue.js?v=3"></script>
 <script src="/js/niveaux.js?v=9"></script>
 <script src="/js/prenom.js?v=1"></script>
-<script src="/js/examen-repere.js?v=2"></script>
+<script src="/js/examen-repere.js?v=3"></script>
 <script src="/js/exposants.js?v=1"></script>
 <script src="/js/figure-script.js?v=2"></script>
 <script src="/js/figure-grille.js?v=1"></script>
@@ -572,12 +572,13 @@ function scoresExamen(th) {
 // « Réussi » (au moins 70 %, règle de js/examen-repere.js) ; jamais de « /20 »,
 // de pourcentage ni de mention. L'ancien examen garde son affichage.
 // Partie 2, un exercice (24/12/2026) : « 2,5/4 pts » (points au demi-point,
-// virgule), même repère à 70 % des points que la page de l'élève ; libellé
-// « Partie 2 (G6) ». Jamais de pourcentage ni de mention.
+// virgule), libellé « Partie 2 (G6) ». Aucun repère (option C, 28/12/2026) :
+// ni badge ni ✓, « — » dans la colonne Repère. Jamais de pourcentage ni de mention.
 function estExamP1(e) { return window.ExamenRepere.estPartie1(e) }
 function estExamP2(e) { return window.ExamenRepere.estPartie2(e) }
-function aRepere(e) { return estExamP1(e) || estExamP2(e) }
+function nouveauFormat(e) { return estExamP1(e) || estExamP2(e) }
 function badgeRepereP1(e) {
+  if (!window.ExamenRepere.aUnRepere(e)) return ''
   return window.ExamenRepere.reussiExamen(e) ? '<span class="badge badge-reussi">Réussi</span>' : '<span class="badge badge-insuffisant">Insuffisant</span>'
 }
 function scoreExamTxt(e) {
@@ -2803,7 +2804,7 @@ function render() {
   ELEVES.forEach(e => {
     const rows=ROWS.filter(r=>r.user_id===e.user_id).filter(r=>!r.abandonne), exam=examMap[e.user_id]
     const nomCell = '<div class="eleve-cell"><div class="avatar">'+escHtml(initiales(e.prenom,e.nom))+'</div><button class="btn btn-sm btn-blue" onclick="openFiche(\''+escAttrJs(e.user_id)+'\')">'+escHtml(e.prenom)+'</button></div>'
-    const examCell=!exam?'<td style="color:#999;font-size:11px">—</td>':aRepere(exam)?'<td><span style="font-weight:700">'+escHtml(scoreExamTxt(exam))+'</span> '+badgeRepereP1(exam)+'<br><span style="font-size:10px;color:var(--muted)">'+escHtml(libelleEpreuve(exam))+'</span></td>':(()=>{ const ep=pct(exam.score,exam.total); return '<td><span style="color:'+color(ep)+';font-weight:700">'+escHtml(exam.score)+'/20</span><br><span style="font-size:10px;color:'+color(ep)+'">'+mentionLabel(ep)+'</span></td>' })()
+    const examCell=!exam?'<td style="color:#999;font-size:11px">—</td>':nouveauFormat(exam)?'<td><span style="font-weight:700">'+escHtml(scoreExamTxt(exam))+'</span> '+badgeRepereP1(exam)+'<br><span style="font-size:10px;color:var(--muted)">'+escHtml(libelleEpreuve(exam))+'</span></td>':(()=>{ const ep=pct(exam.score,exam.total); return '<td><span style="color:'+color(ep)+';font-weight:700">'+escHtml(exam.score)+'/20</span><br><span style="font-size:10px;color:'+color(ep)+'">'+mentionLabel(ep)+'</span></td>' })()
     if (!rows.length) { h+='<tr><td>'+nomCell+'</td><td style="color:#999">—</td>'; THEMES.forEach(()=>{h+='<td style="color:#999">—</td>'}); h+=examCell+'</tr>'; return }
     const gS=rows.reduce((a,r)=>a+r.score,0),gT=rows.reduce((a,r)=>a+r.total,0),gP=pct(gS,gT)
     h+='<tr><td>'+nomCell+'</td>'
@@ -2827,7 +2828,7 @@ function render() {
   ELEVES.forEach(e=>{
     const st=statsEleve(e.user_id), ex=st.dernierExamen
     const examCell=!ex?'<span style="color:#999;font-size:12px">Aucun</span>'
-      :aRepere(ex)?'<strong>'+escHtml(scoreExamTxt(ex))+'</strong> '+badgeRepereP1(ex)+'<br><span style="font-size:11px;color:var(--muted)">'+escHtml(libelleEpreuve(ex))+' · '+dateStr(ex.created_at)+'</span>'
+      :nouveauFormat(ex)?'<strong>'+escHtml(scoreExamTxt(ex))+'</strong> '+badgeRepereP1(ex)+'<br><span style="font-size:11px;color:var(--muted)">'+escHtml(libelleEpreuve(ex))+' · '+dateStr(ex.created_at)+'</span>'
       :'<strong>'+escHtml(ex.score)+'/20</strong> <span style="font-size:11px;color:var(--muted)">· ancien format</span><br><span style="font-size:11px;color:var(--muted)">'+dateStr(ex.created_at)+'</span>'
     const actCell=st.derniereActivite?dateStr(st.derniereActivite):'<span style="color:#999">—</span>'
     h+='<tr><td><div class="eleve-cell"><div class="avatar">'+escHtml(initiales(e.prenom,e.nom))+'</div><button type="button" class="nom-eleve" onclick="openFiche(\''+escAttrJs(e.user_id)+'\')">'+escHtml(e.prenom)+' '+escHtml(e.nom)+'</button></div></td><td style="color:var(--blue);font-size:12px">'+escHtml(e.email_parent)+'</td><td>'+st.terminees+'</td><td>'+st.interrompues+'</td><td style="white-space:nowrap">'+fmtTemps(st.dureeSec)+'</td><td style="white-space:nowrap">'+examCell+'</td><td style="font-size:12px;white-space:nowrap">'+actCell+'</td><td style="font-size:12px;white-space:nowrap">'+origineLabel(e.source)+'</td>'
@@ -2852,7 +2853,7 @@ function render() {
       const epreuveCell=p2?'<span class="badge badge-p2">Partie 2</span>'+((codeP2||themeP2)?'<div style="font-size:11.5px;color:var(--muted);margin-top:4px;white-space:nowrap">'+escHtml([codeP2,themeP2].filter(Boolean).join(' · '))+'</div>':'')
         :p1?'<span class="badge badge-p1">Partie 1</span>':'<span class="badge badge-ancien">Ancien</span>'
       const scoreCell=e.abandonne?'<span style="color:#999">Abandonné</span>':(p1||p2)?'<strong>'+escHtml(scoreExamTxt(e))+'</strong>':'<strong>'+escHtml(e.score)+'/20</strong> <span style="font-size:11px;color:'+(p>=50?'#2F9E5C':'#9E2B25')+'">'+p+'%</span>'
-      const mentionCell=e.abandonne?'':(p1||p2)?badgeRepereP1(e):mentionBadge(p)
+      const mentionCell=e.abandonne?'':p2?'<span style="color:#999">—</span>':p1?badgeRepereP1(e):mentionBadge(p)
       // Date, score et repère sur une ligne, « Détail » large (25/12/2026 : le texte s'étalait sur 6 lignes).
       h+='<tr><td style="font-size:12px;color:#999;white-space:nowrap">'+dateStr(e.created_at)+'</td><td><strong>'+escHtml(nom)+'</strong></td><td>'+epreuveCell+'</td>'
       h+='<td style="white-space:nowrap">'+scoreCell+'</td><td>'+mentionCell+'</td><td style="font-size:12px;white-space:nowrap">'+fmt(mins,secs)+depassementP2(e)+'</td>'

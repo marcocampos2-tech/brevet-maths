@@ -89,6 +89,7 @@ Offre Libre gratuite à vie ; seul Suivi (7,90€/mois) devient payant à l'éch
     - [ ] Supprimer le code de l'ancien examen (`examen.html`, `api/examen.js`, branche `complet` de l'email `brevet-blanc`) avec la conception de la Partie 2, une fois qu'aucune tentative ancien format n'est en cours
     - [ ] Partie 2 : email au parent (« Un exercice ») ; Partie 2 complète (3 exercices, 1 h 40, rendu automatique), avec son affichage dans l'historique et les pages prof et parent ; activation des 28 exercices en dernier (ouvrir `partie2_exo` aux élèves dans `api/examen.js` et l'entrée de menu `#banniere-partie2` de `quiz.html` en même temps) ; supprimer ensuite les résultats de test `partie2_exo` du compte prof dans `examens_blancs`
     - [ ] Partie 2 : tableau de S4 en deux demi-tableaux sous 307 px de large
+    - [ ] Partie 2 complète : fixer son repère (seuil « réussi » ou aucun) sur la répartition réelle des scores des exercices, quelques semaines après l'ouverture aux élèves ; un exercice seul n'en a plus aucun depuis le 28/12/2026 (option C)
     - [ ] Partie 2 : supprimer la table `backup_examen_p2_exercices_20261224` une fois le nouveau contenu essayé en préversion (décision de CM)
     - [ ] Les 180 questions de `examen_questions` (ancien examen) restent non auditées, sans dédoublonnage par énoncé : à supprimer avec le code de l'ancien examen
 12. Stratification par difficulté inopérante dans `api/examen.js` (l. 135-138) — tiers découpés après un mélange complet du pool, tirage aléatoire pur en pratique

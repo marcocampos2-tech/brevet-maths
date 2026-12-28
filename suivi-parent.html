@@ -289,7 +289,7 @@ nav { display: flex; justify-content: space-between; align-items: center; paddin
 <script src="/js/catalogue.js?v=3"></script>
 <script src="/js/niveaux.js?v=9"></script>
 <script src="/js/prenom.js?v=1"></script>
-<script src="/js/examen-repere.js?v=2"></script>
+<script src="/js/examen-repere.js?v=3"></script>
 <script src="/js/bilan-pdf.js?v=2"></script>
 <script src="/js/simulation-bascule.js?v=1"></script>
 <script>
@@ -482,13 +482,14 @@ async function chargerExamensBlancs(uid) {
     // l'objectif est atteint (au moins 7, règle de js/examen-repere.js).
     // Partie 2 (24/12/2026) : « Partie 2 · un exercice de géométrie » puis
     // « 2,5 points sur 4 » (thème en clair, jamais le code ; score jamais
-    // arrondi), ✓ à 70 % des points. L'ancien examen garde son score, marqué
+    // arrondi), sans ✓ (option C, 28/12/2026 : un exercice seul ne suffit pas
+    // à juger le niveau). L'ancien examen garde son score, marqué
     // « ancien format ». Le thème est échappé (esc), le reste est numérique.
     const r = ExamenRepere.resume(e)
     const coche = r.reussi ? ' <span class="examen-coche">✓</span>' : ''
     const theme = r.theme ? r.theme.charAt(0).toLowerCase() + r.theme.slice(1) : ''
     const score = r.partie2
-      ? `Partie 2 · <span class="examen-ancien">${theme ? 'un exercice de ' + esc(theme) : 'un exercice'}</span><br>${r.texte}${coche}`
+      ? `Partie 2 · <span class="examen-ancien">${theme ? 'un exercice de ' + esc(theme) : 'un exercice'}</span><br>${r.texte}`
       : r.partie1
         ? `Partie 1 · ${r.texte}${coche}`
         : `${r.texte} <span class="examen-ancien">· ancien format</span>`
@@ -500,9 +501,9 @@ async function chargerExamensBlancs(uid) {
   const avecP2 = data.some(e => !e.abandonne && ExamenRepere.estPartie2(e))
   const lignesLegende = []
   if (avecP1) lignesLegende.push(`<b>Partie 1</b> : 9 questions courtes en 20 minutes ; objectif : au moins ${ExamenRepere.minimumReussi(9)} bonnes réponses sur 9.`)
-  if (avecP2) lignesLegende.push('<b>Partie 2</b> : un exercice de raisonnement rédigé, 35 minutes conseillées ; objectif : au moins 70 % des points.')
+  if (avecP2) lignesLegende.push('<b>Partie 2</b> : un exercice de raisonnement rédigé, 35 minutes conseillées ; 1 point par question, sans objectif (un exercice seul ne suffit pas à juger le niveau).')
   const legende = lignesLegende.length
-    ? `<div class="examen-legende"><span class="examen-coche">✓</span> = objectif atteint.<br>${lignesLegende.join('<br>')}</div>`
+    ? `<div class="examen-legende">${avecP1 ? '<span class="examen-coche">✓</span> = objectif atteint.<br>' : ''}${lignesLegende.join('<br>')}</div>`
     : ''
   zone.innerHTML = `<div class="card"><div class="card-titre">Examen blanc type Brevet</div>${lignes}${legende}</div>`
 }

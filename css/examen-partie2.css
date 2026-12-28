@@ -70,14 +70,15 @@
 .p2-boutons { display: flex; flex-direction: column; gap: 8px; margin-bottom: 1.5rem; }
 .p2-gros { font-size: 15px; padding: 14px; }
 /* Résultat */
-.p2-repere { padding: 14px 16px; border-radius: 12px; margin-bottom: 12px; font-size: 14px; }
-.p2-repere-titre { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
-.p2-repere-ok { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
-.p2-repere-ko { background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; }
 .p2-info { padding: 12px 14px; border-radius: 10px; background: #eef2ff; color: #312e81; font-size: 14px; margin-bottom: 12px; }
 .p2-score { text-align: center; }
 .p2-score-grand { font-size: 30px; font-weight: 700; }
 .p2-score-sous { font-size: 15px; color: #444; margin-bottom: 10px; }
+/* Faits sous le score (28/12/2026), couleurs des lignes « Question par question ». */
+.p2-faits { font-size: 14px; color: #333; margin: 0 0 8px; line-height: 1.5; }
+.p2-fait-ok { color: #15803d; }
+.p2-fait-mi { color: #b45309; }
+.p2-fait-ko { color: #b91c1c; }
 .p2-lignes-resultat { display: flex; flex-direction: column; gap: 8px; }
 .p2-ligne-resultat { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 52px; padding: 8px 12px; border-radius: 10px; font-family: inherit; text-align: left; cursor: pointer; }
 .p2-ligne-resultat .p2-col { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
@@ -177,4 +178,3 @@
 .p2-histo-ligne { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #f0f0ec; font-size: 13px; }
 .p2-histo-ligne:last-child { border-bottom: 0; padding-bottom: 2px; }
 .p2-histo-ligne > span:last-child { text-align: right; }
-.p2-histo-coche { color: #16a34a; font-weight: 700; }
