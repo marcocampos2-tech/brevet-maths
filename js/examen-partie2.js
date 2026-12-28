@@ -77,8 +77,8 @@
     return String(t || '').split('\n').filter(Boolean).map(function (l) { return '<div>' + esc(l) + '</div>' }).join('')
   }
   function virgule(n) { return String(n).replace('.', ',') }
-  // « ½ » dans les lignes des questions (« ½ pt ») ; le score et l'objectif
-  // s'écrivent en décimal (« 0,5 / 5 », décision de CM du 23/12/2026).
+  // « ½ » dans les lignes des questions (« ½ pt ») ; le score
+  // s'écrit en décimal (« 0,5 / 5 », décision de CM du 23/12/2026).
   function points(p) {
     var e = Math.floor(p), d = p - e
     if (d === 0.5) return e === 0 ? '½' : virgule(p)
@@ -770,9 +770,20 @@
   }
 
   // ── Résultat et correction ─────────────────────────────────────
-  // Objectif affiché : 70 % des points, arrondi au demi-point au-dessus
-  // (2,8 → 3 ; 4,9 → 5 ; décision de CM du 23/12/2026). La règle reste 70 %.
-  function objectif(max) { return Math.ceil(max * 1.4 - 1e-9) / 2 }
+  // Aucun verdict sur un exercice seul (option C, décision de CM du 28/12/2026) :
+  // ni « réussi », ni « insuffisant », ni objectif. Sur 4 à 8 questions, le
+  // résultat dépend trop du hasard et le seuil de 70 % n'est pas calibré pour
+  // le raisonnement. On affiche des faits : points, questions justes, à moitié,
+  // à revoir. (Le serveur calcule toujours `reussi`, qui n'est plus affiché.)
+  function faits(parties) {
+    var j = 0, m = 0, k = 0
+    parties.forEach(function (p) { if (p.points === 1) j++; else if (p.points > 0) m++; else k++ })
+    var t = []
+    if (j) t.push('<b class="p2-fait-ok">' + j + (j > 1 ? ' questions justes' : ' question juste') + '</b>')
+    if (m) t.push('<b class="p2-fait-mi">' + m + ' à moitié</b>')
+    if (k) t.push('<b class="p2-fait-ko">' + k + ' à revoir</b>')
+    return t.length ? '<div class="p2-faits">' + t.join(' · ') + '</div>' : ''
+  }
   function duree(s, conseille) {
     var m = Math.round((s || 0) / 60)
     var t = s < 60 ? 'moins d\'une minute' : m + ' min'
@@ -785,13 +796,12 @@
   }
   function classe(p) { return p.points === 1 ? 'ok' : (p.points > 0 ? 'mi' : 'ko') }
   function htmlResultat(r) {
-    var c = r.correction || { points: 0, max: S.exo.parties.length, reussi: false, parties: [] }
+    var c = r.correction || { points: 0, max: S.exo.parties.length, parties: [] }
     var h = ''
     if (r.horsDelai) h += '<div class="p2-info">Le temps maximal d\'une heure était passé : seules tes réponses déjà enregistrées ont été corrigées.</div>'
-    h += c.reussi
-      ? '<div class="p2-repere p2-repere-ok"><div class="p2-repere-titre">✅ Exercice réussi !</div><div>' + virgule(c.points) + ' / ' + c.max + ' points : l\'objectif était d\'au moins ' + virgule(objectif(c.max)) + '.</div></div>'
-      : '<div class="p2-repere p2-repere-ko"><div class="p2-repere-titre">💪 Score insuffisant cette fois.</div><div>Objectif : au moins ' + virgule(objectif(c.max)) + ' points sur ' + c.max + '.</div></div>'
-    h += '<div class="card p2-score"><div class="p2-petit">Exercice</div><div class="p2-score-grand">' + virgule(c.points) + ' / ' + c.max + '</div><div class="p2-score-sous">points</div><div class="p2-petit">Durée : ' + duree(r.tempsSecondes, r.dureeConseillee || 2100) + '</div></div>'
+    var tete = 'Exercice' + (S.exo.code ? ' ' + esc(S.exo.code) + (S.exo.theme ? ' · ' + esc(S.exo.theme) : '') : '')
+    h += '<div class="card p2-score"><div class="p2-petit">' + tete + '</div><div class="p2-score-grand">' + virgule(c.points) + ' / ' + c.max + '</div><div class="p2-score-sous">points</div>' +
+      faits(c.parties) + '<div class="p2-petit">Durée : ' + duree(r.tempsSecondes, r.dureeConseillee || 2100) + '</div></div>'
     h += '<div class="card"><div class="p2-titre-bloc">Question par question</div><div class="p2-petit" style="margin-bottom:10px">Touche une question pour voir sa correction.</div><div class="p2-lignes-resultat">'
     c.parties.forEach(function (p) {
       h += '<button type="button" class="p2-ligne-resultat p2-r-' + classe(p) + '" onclick="ExamenP2.voirCorrection(\'' + p.id + '\')"><span class="p2-col"><strong>Q' + esc(p.id) + ' · ' + esc(p.notion) + '</strong><span>' + detail(p) + '</span></span><span class="p2-pts">' + points(p.points) + ' pt ›</span></button>'
@@ -872,7 +882,6 @@
   API.nonReconnus = nonReconnus
   API.htmlResultat = htmlResultat
   API.htmlCorrection = htmlCorrection
-  API.objectif = objectif
   API.points = points
   API.etat = function () { return S }
   API.fermer = function () { S.ouvert = null; S.brouillon = null }

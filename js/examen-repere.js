@@ -14,8 +14,10 @@
 // le même objet est exporté par module.exports.
 // Partie 2, un exercice (epreuve 'partie2_exo', 24/12/2026) : score en
 // points, au demi-point (« 2,5 points sur 4 »), total = nombre de questions ;
-// réussi à partir de 70 % des points, même calcul que le serveur
-// (lib/examen-partie2.js : points × 10 >= max × 7). scores_themes =
+// AUCUN repère (option C, décision de CM du 28/12/2026) : sur 4 à 8 questions
+// le résultat dépend trop du hasard et 70 % n'est pas calibré pour le
+// raisonnement ; ni ✓, ni « Réussi », ni « Insuffisant ». Le repère de la
+// Partie 2 complète sera fixé sur des données réelles. scores_themes =
 // { code, theme, parties } ; questions_ratees = « Q3a — notion ».
 // Tests : node lib/examen-repere.manual-test.js
 
@@ -79,13 +81,6 @@
   }
   function points(v) { return String(demiPoints(v)).replace('.', ',') }
 
-  // Réussi : au moins 70 % des points (comparaison en dixièmes, sans flottant).
-  function estReussiPoints(score, total) {
-    var t = entier(total)
-    return t > 0 && Math.round(demiPoints(score) * 10) >= t * 7
-  }
-  // Objectif en points : 70 % arrondi au demi-point supérieur (3 sur 4, 3,5 sur 5).
-  function minimumPoints(total) { return Math.ceil(entier(total) * 1.4 - 1e-9) / 2 }
 
   function themeP2(e) {
     var st = e && e.scores_themes
@@ -149,14 +144,14 @@
 
   // Phrase d'historique (élève et parent), sans HTML :
   //   Partie 1 : « 7 bonnes réponses sur 9 » (reussi vrai ou faux)
-  //   Partie 2 : « 2,5 points sur 4 » + theme (« Géométrie »)
+  //   Partie 2 : « 2,5 points sur 4 » + theme (« Géométrie »), jamais de repère
   //   ancien   : « 13 bonnes sur 20 » + ancien: true
   function resume(e) {
     var p1 = estPartie1(e), p2 = estPartie2(e)
     if (p2) {
       return {
         partie1: false, partie2: true, ancien: false,
-        reussi: estReussiPoints(e.score, e.total),
+        reussi: false,
         texte: points(e.score) + ' points sur ' + entier(e.total),
         theme: themeP2(e)
       }
@@ -170,19 +165,16 @@
     }
   }
 
-  // Repère d'une ligne d'examens_blancs, quelle que soit l'épreuve
-  // (l'ancien examen n'a pas de repère : false).
-  function reussiExamen(e) {
-    if (estPartie2(e)) return estReussiPoints(e.score, e.total)
-    if (estPartie1(e)) return estReussi(e.score, e.total)
-    return false
-  }
+  // Seule la Partie 1 porte un repère (ni l'ancien examen, ni un exercice de
+  // Partie 2 : false).
+  function aUnRepere(e) { return estPartie1(e) }
+  function reussiExamen(e) { return estPartie1(e) && estReussi(e.score, e.total) }
 
   var api = {
     SEUIL_PCT: SEUIL_PCT, FAMILLES: FAMILLES, BLOCS: BLOCS,
     estReussi: estReussi, minimumReussi: minimumReussi, estPartie1: estPartie1, nomFamille: nomFamille,
     lignesFamilles: lignesFamilles, blocs: blocs, aRevoir: aRevoir, texteBlocs: texteBlocs, resume: resume,
-    estPartie2: estPartie2, points: points, estReussiPoints: estReussiPoints, minimumPoints: minimumPoints,
+    estPartie2: estPartie2, points: points, aUnRepere: aUnRepere,
     themeP2: themeP2, codeP2: codeP2, aRevoirP2: aRevoirP2, reussiExamen: reussiExamen
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = api

@@ -8,7 +8,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/js/exposants.js?v=1"></script>
 <script src="/js/explication.js?v=1"></script>
-<script src="/js/examen-repere.js?v=2"></script>
+<script src="/js/examen-repere.js?v=3"></script>
 <script src="/js/examen-partie2.js?v=1"></script>
 <link rel="stylesheet" href="/css/explication.css?v=1">
 <link rel="stylesheet" href="/css/examen-partie2.css?v=1">
@@ -53,8 +53,8 @@ h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
 // (epreuve 'partie2_exo', api/examen.js). Décisions de CM du 23/12/2026 :
 // 35 minutes conseillées SANS rendu automatique (le chrono affiche ensuite
 // « Temps dépassé : +N min »), plafond d'une heure fixé par le serveur
-// (heure_fin) ; résultat en points (« 2,5 / 4 points »), repère « réussi » à
-// 70 % des points, jamais de note. Réservé au compte prof tant que les 28
+// (heure_fin) ; résultat en points (« 2,5 / 4 points »), sans verdict ni
+// objectif (option C, 28/12/2026), jamais de note. Réservé au compte prof tant que les 28
 // exercices ne sont pas activés (le serveur refuse les élèves : 403
 // reserve_prof). Saisie et écrans : js/examen-partie2.js.
 const SUPABASE_URL = 'https://vkkgadwqumqqwpaayjac.supabase.co'
@@ -130,15 +130,15 @@ function afficherIntro(){
     '<div>· Tu complètes les rédactions à trous et tu écris les résultats.</div>'+
     '<div>· Tes réponses sont enregistrées au fur et à mesure : tu peux fermer l\'appli et reprendre.</div>'+
     '<div>· Quand tu as fini, tu rends ton exercice : résultat et correction tout de suite.</div></div></div>'+
-    '<div class="card"><div class="p2-titre-petit" style="margin-bottom:6px">Comment c\'est compté</div><div style="font-size:14px;line-height:1.5;color:#333">Chaque question vaut 1 point : ½ point pour le raisonnement, ½ point pour le résultat. Objectif : au moins 70 % des points, comme pour la Partie 1 et le quiz.</div></div>'+
+    '<div class="card"><div class="p2-titre-petit" style="margin-bottom:6px">Comment c\'est compté</div><div style="font-size:14px;line-height:1.5;color:#333">Chaque question vaut 1 point : ½ point pour le raisonnement, ½ point pour le résultat.</div></div>'+
     '<button class="btn btn-primary btn-full p2-gros" style="font-size:16px" onclick="demarrer()">Commencer · le chrono démarre</button>'+
-    '<p class="p2-petit" style="text-align:center;margin-top:8px">Le jour du Brevet, la Partie 2 compte 3 exercices en 1 h 40.</p>'+prof)
+    '<p class="p2-petit" style="text-align:center;margin-top:8px">Le jour du Brevet, la Partie 2 dure 1 h 40 et compte plusieurs exercices.</p>'+prof)
   chargerHistorique()
 }
 
 // « Mes derniers exercices » (24/12/2026) : les 5 derniers exercices rendus
 // (abandons exclus), en haut de l'accueil ; rien tant qu'aucun n'est rendu, ni
-// si la lecture échoue. Score et repère par js/examen-repere.js (70 % des points).
+// si la lecture échoue. Score par js/examen-repere.js, sans ✓ (option C, 28/12/2026).
 async function chargerHistorique(){
   let data=null
   try{
@@ -154,7 +154,7 @@ async function chargerHistorique(){
   zone.innerHTML='<div class="card p2-histo"><div class="p2-histo-titre">📊 Mes derniers exercices :</div>'+data.map(function(e){
     const theme=R.themeP2(e)
     return '<div class="p2-histo-ligne"><span>'+echap(new Date(e.created_at).toLocaleDateString('fr-FR'))+'</span><span><strong>'+echap(R.points(e.score))+' / '+echap(Number(e.total)||0)+' points</strong>'+
-      (theme?' · '+echap(theme):'')+(R.estReussiPoints(e.score,e.total)?' <span class="p2-histo-coche" aria-label="objectif atteint">✓</span>':'')+'</span></div>'
+      (theme?' · '+echap(theme):'')+'</span></div>'
   }).join('')+'</div>'
 }
 
